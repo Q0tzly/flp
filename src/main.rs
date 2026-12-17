@@ -59,14 +59,46 @@ fn use_color(is_terminal: bool) -> bool {
     is_terminal && env::var_os("NO_COLOR").is_none_or(|v| v.is_empty())
 }
 
+/// On Windows, canonicalize returns verbatim paths (`\\?\C:\...`).
+/// They are correct but hostile to downstream tools, so convert back
+/// to the familiar form whenever roundtripping proves it lossless —
+/// the same trick as the dunce crate, reimplemented because this
+/// project does not take dependencies for thirty-line problems.
+#[cfg(windows)]
+fn simplify_verbatim(path: std::path::PathBuf) -> std::path::PathBuf {
+    let bytes = path.as_os_str().as_encoded_bytes();
+    let candidate: Vec<u8> = if let Some(rest) = bytes.strip_prefix(b"\\\\?\\UNC\\") {
+        let mut v = Vec::with_capacity(rest.len() + 2);
+        v.extend_from_slice(b"\\\\");
+        v.extend_from_slice(rest);
+        v
+    } else if let Some(rest) = bytes.strip_prefix(b"\\\\?\\") {
+        rest.to_vec()
+    } else {
+        return path;
+    };
+    // The stripped form differs only at an ASCII boundary, so the
+    // encoded-bytes representation stays valid.
+    let candidate_os = unsafe { OsStr::from_encoded_bytes_unchecked(&candidate) };
+    let candidate_path = std::path::PathBuf::from(candidate_os);
+    if let Ok(roundtrip) = candidate_path.canonicalize() {
+        if roundtrip == path {
+            return candidate_path;
+        }
+    }
+    path
+}
+
 fn resolve_path(input: &OsStr) -> Result<String, AppError> {
-    Path::new(input)
+    let canonical = Path::new(input)
         .canonicalize()
-        .map(|p| p.to_string_lossy().into_owned())
         .map_err(|source| AppError::NotFound {
             path: input.to_os_string(),
             source,
-        })
+        })?;
+    #[cfg(windows)]
+    let canonical = simplify_verbatim(canonical);
+    Ok(canonical.to_string_lossy().into_owned())
 }
 
 fn run(args: &[OsString]) -> Result<Command, AppError> {
