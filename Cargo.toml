@@ -1,6 +1,6 @@
 [package]
 name = "flp"
-version = "0.1.4"
+version = "0.2.0"
 edition = "2021"
 
 description = "Get fullpath of file or working directory"

@@ -14,6 +14,7 @@ enum Command {
 #[derive(Debug)]
 enum AppError {
     TooManyArgs,
+    UnknownOption { opt: OsString },
     NotFound { path: OsString, source: io::Error },
 }
 
@@ -21,6 +22,9 @@ impl fmt::Display for AppError {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
         match self {
             Self::TooManyArgs => write!(f, "too many arguments provided"),
+            Self::UnknownOption { opt } => {
+                write!(f, "unrecognized option: {}", opt.to_string_lossy())
+            }
             Self::NotFound { path, source } => {
                 write!(f, "{}: {source}", path.to_string_lossy())
             }
@@ -66,16 +70,26 @@ fn resolve_path(input: &OsStr) -> Result<String, AppError> {
 }
 
 fn run(args: &[OsString]) -> Result<Command, AppError> {
-    match args.len() {
-        1 => resolve_path(OsStr::new(".")).map(Command::Output),
-        2 => {
-            let arg = &args[1];
-            match arg.to_str() {
-                Some("-h") | Some("--help") => Ok(Command::Help),
-                Some("-v") | Some("--version") => Ok(Command::Version),
-                _ => resolve_path(arg).map(Command::Output),
-            }
+    let mut paths = Vec::new();
+    let mut literal = false;
+    for arg in args.iter().skip(1) {
+        if literal {
+            paths.push(arg);
+            continue;
         }
+        match arg.to_str() {
+            Some("--") => literal = true,
+            Some("-h") | Some("--help") => return Ok(Command::Help),
+            Some("-v") | Some("--version") => return Ok(Command::Version),
+            Some(s) if s.starts_with('-') && s.len() > 1 => {
+                return Err(AppError::UnknownOption { opt: arg.clone() });
+            }
+            _ => paths.push(arg),
+        }
+    }
+    match paths.as_slice() {
+        [] => resolve_path(OsStr::new(".")).map(Command::Output),
+        [path] => resolve_path(path).map(Command::Output),
         _ => Err(AppError::TooManyArgs),
     }
 }
@@ -96,7 +110,7 @@ fn main() {
                 "Error:"
             };
             eprintln!("{prefix} {e}");
-            if matches!(e, AppError::TooManyArgs) {
+            if matches!(e, AppError::TooManyArgs | AppError::UnknownOption { .. }) {
                 eprintln!("\n{}", usage_text(color));
             }
             process::exit(1);
@@ -153,6 +167,22 @@ mod tests {
         assert!(matches!(
             run(&os_args(&["flp", "a", "b"])),
             Err(AppError::TooManyArgs)
+        ));
+    }
+
+    #[test]
+    fn run_unknown_option() {
+        assert!(matches!(
+            run(&os_args(&["flp", "-x"])),
+            Err(AppError::UnknownOption { .. })
+        ));
+    }
+
+    #[test]
+    fn run_double_dash_treats_option_as_path() {
+        assert!(matches!(
+            run(&os_args(&["flp", "--", "-h"])),
+            Err(AppError::NotFound { .. })
         ));
     }
 
