@@ -88,8 +88,22 @@ jobs:
             plat=$(basename "$dir")
             plat=${plat#bench-}
             cp "$dir/bench.md" "bench/results/${GITHUB_REF_NAME}-$plat.md"
-            cp "$dir/bench.json" "bench/results/${GITHUB_REF_NAME}-$plat.json"
             cp "$dir/sizes.json" "bench/results/${GITHUB_REF_NAME}-$plat-sizes.json"
+            # the full hyperfine export embeds every individual run and
+            # is tens of MiB; keep only what consumers need
+            python3 - "$dir/bench.json" "bench/results/${GITHUB_REF_NAME}-$plat.json" <<'PYEOF'
+            import json, sys
+            full = json.load(open(sys.argv[1]))
+            rows = [
+                {
+                    "name": r.get("name") or r.get("command"),
+                    "meanUs": r["summary"]["time_wall_clock"]["mean"] * 1e6,
+                    "memMiB": r["summary"]["memory_peak_resident"]["mean"] / 1048576,
+                }
+                for r in full["results"]
+            ]
+            json.dump({"rows": rows}, open(sys.argv[2], "w"))
+            PYEOF
           done
           git add bench/results
           if git diff --cached --quiet; then
