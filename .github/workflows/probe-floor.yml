@@ -1,0 +1,72 @@
+name: Floor probe
+
+on:
+  workflow_dispatch:
+
+# One-shot investigation: how much headroom is there under the musl
+# static build on linux? Compares a raw-asm nop (the absolute floor: no
+# libc, no crt, one syscall), a static C nop, and the current musl flp.
+
+jobs:
+  probe:
+    strategy:
+      matrix:
+        include:
+          - os: ubuntu-latest
+            arch: x86_64
+          - os: ubuntu-24.04-arm
+            arch: aarch64
+    runs-on: ${{ matrix.os }}
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: dtolnay/rust-toolchain@stable
+        with:
+          targets: ${{ matrix.arch }}-unknown-linux-musl
+
+      - name: Install hyperfine
+        run: |
+          wget -q https://github.com/sharkdp/hyperfine/releases/download/v1.19.0/hyperfine_1.19.0_amd64.deb -O /tmp/hf.deb || true
+          if [ "$(uname -m)" = "aarch64" ]; then
+            wget -q https://github.com/sharkdp/hyperfine/releases/download/v1.19.0/hyperfine_1.19.0_arm64.deb -O /tmp/hf.deb
+          fi
+          sudo dpkg -i /tmp/hf.deb
+
+      - name: Build nop binaries
+        run: |
+          mkdir -p /tmp/probe && cd /tmp/probe
+          if [ "$(uname -m)" = "x86_64" ]; then
+            cat > nop.s <<'ASM'
+          .global _start
+          _start:
+            mov $60, %rax
+            xor %rdi, %rdi
+            syscall
+          ASM
+          else
+            cat > nop.s <<'ASM'
+          .global _start
+          _start:
+            mov x8, #93
+            mov x0, #0
+            svc #0
+          ASM
+          fi
+          sed -i 's/^          //' nop.s
+          as -o nop.o nop.s && ld -static -o nop-asm nop.o
+          echo 'int main(void){return 0;}' | gcc -static -O2 -x c -o nop-c-static - 2>/dev/null || echo "static c build failed"
+          ls -l nop-asm nop-c-static 2>/dev/null
+
+      - name: Build musl flp
+        run: cargo build --release --target ${{ matrix.arch }}-unknown-linux-musl
+
+      - name: Measure
+        run: |
+          cd /tmp/probe
+          cp "${{ github.workspace }}/target/${{ matrix.arch }}-unknown-linux-musl/release/flp" flp-musl
+          hyperfine --shell none --warmup 100 --runs 2000 \
+            -n "nop-asm (floor)" ./nop-asm \
+            -n "nop-c-static" ./nop-c-static \
+            -n "flp musl" "./flp-musl ." \
+            -n "true (dynamic)" /usr/bin/true \
+            2>&1 | tail -30
