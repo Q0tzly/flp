@@ -225,9 +225,14 @@ Findings:
   is the way.
 - Confirmed live: canonicalize on windows really does produce the
   `\\?\` verbatim prefix — output was `\\?\D:\a\flp\flp`. That
-  wart is real and is the one remaining windows-specific correctness
-  item. A dunce-style strip is a possible future fix, at the cost of
-  either a dependency or a small unsafe-free reimplementation.
+  wart is real and was the one remaining windows-specific correctness
+  item.
+
+Update, same day: fixed in v0.3.1. The verbatim prefix is stripped
+whenever a roundtrip re-canonicalize of the stripped form proves it
+lossless — the dunce approach, reimplemented dependency-free because
+this project does not take dependencies for thirty-line problems.
+Verified on the windows runner: output is now plain `D:\a\flp\flp`.
 - For scale: the same spawn costs ~250µs on the linux runners and
   ~1.3-1.6ms on macOS. Windows is 20x linux. Optimizing flp itself on
   windows is pointless in exactly the way macOS was pointless, only
