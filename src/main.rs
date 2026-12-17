@@ -103,6 +103,7 @@ fn main() {
             println!("{} {}", env!("CARGO_PKG_NAME"), env!("CARGO_PKG_VERSION"));
         }
         Err(e) => {
+            let usage_error = matches!(e, AppError::TooManyArgs | AppError::UnknownOption { .. });
             let color = use_color(io::stderr().is_terminal());
             let prefix = if color {
                 "\x1b[31m\x1b[1mError:\x1b[0m"
@@ -110,10 +111,10 @@ fn main() {
                 "Error:"
             };
             eprintln!("{prefix} {e}");
-            if matches!(e, AppError::TooManyArgs | AppError::UnknownOption { .. }) {
+            if usage_error {
                 eprintln!("\n{}", usage_text(color));
             }
-            process::exit(1);
+            process::exit(if usage_error { 2 } else { 1 });
         }
     }
 }
