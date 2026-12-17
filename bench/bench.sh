@@ -23,6 +23,19 @@ add() {
 add "flp (cwd)" "$flp"
 add "flp (file)" "$flp Cargo.toml"
 
+# On Linux, also measure the static musl build when its target is installed.
+musl_target=""
+case "$(uname -sm)" in
+    "Linux x86_64")  musl_target="x86_64-unknown-linux-musl" ;;
+    "Linux aarch64") musl_target="aarch64-unknown-linux-musl" ;;
+esac
+if [ -n "$musl_target" ] && rustup target list --installed 2>/dev/null | grep -qx "$musl_target"; then
+    cargo build --release --locked --target "$musl_target"
+    musl_bin="$PWD/target/$musl_target/release/flp"
+    add "flp musl (cwd)" "$musl_bin"
+    add "flp musl (file)" "$musl_bin Cargo.toml"
+fi
+
 if command -v realpath >/dev/null 2>&1; then
     realpath_bin=$(command -v realpath)
     add "realpath (cwd)" "$realpath_bin ."
