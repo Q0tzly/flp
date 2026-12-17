@@ -36,6 +36,20 @@ if [ -n "$musl_target" ] && rustup target list --installed 2>/dev/null | grep -q
     add "flp musl (file)" "$musl_bin Cargo.toml"
 fi
 
+# If the libc-less raw binary was built beforehand (CI does this on
+# linux), include it; building it requires a pinned nightly and is too
+# invasive for casual local benchmarking.
+raw_target=""
+case "$(uname -sm)" in
+    "Linux x86_64")  raw_target="x86_64-linux-musl-raw" ;;
+    "Linux aarch64") raw_target="aarch64-linux-musl-raw" ;;
+esac
+if [ -n "$raw_target" ] && [ -x "target/$raw_target/release/flp-raw" ]; then
+    raw_bin="$PWD/target/$raw_target/release/flp-raw"
+    add "flp raw (cwd)" "$raw_bin"
+    add "flp raw (file)" "$raw_bin Cargo.toml"
+fi
+
 if command -v realpath >/dev/null 2>&1; then
     realpath_bin=$(command -v realpath)
     add "realpath (cwd)" "$realpath_bin ."

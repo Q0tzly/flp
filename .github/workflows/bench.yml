@@ -19,8 +19,8 @@ jobs:
       fail-fast: false
       matrix:
         include:
-          - { os: ubuntu-latest, plat: linux-x86_64, musl: x86_64-unknown-linux-musl }
-          - { os: ubuntu-24.04-arm, plat: linux-aarch64, musl: aarch64-unknown-linux-musl }
+          - { os: ubuntu-latest, plat: linux-x86_64, musl: x86_64-unknown-linux-musl, rawjson: x86_64-linux-musl-raw.json }
+          - { os: ubuntu-24.04-arm, plat: linux-aarch64, musl: aarch64-unknown-linux-musl, rawjson: aarch64-linux-musl-raw.json }
           - { os: macos-latest, plat: macos-aarch64, musl: "" }
     steps:
       - uses: actions/checkout@v4
@@ -34,6 +34,27 @@ jobs:
       - name: Install musl tools
         if: matrix.musl != ''
         run: sudo apt-get update && sudo apt-get install -y musl-tools
+      - name: Build the libc-less binary
+        if: matrix.rawjson
+        run: |
+          rustup toolchain install nightly-2026-08-21 --component rust-src
+          cd raw
+          cargo +nightly-2026-08-21 build -Zbuild-std=core -Zbuild-std-features=compiler-builtins-mem -Zjson-target-spec --release --target "${{ matrix.rawjson }}"
+      - name: Smoke test the raw binary
+        if: matrix.rawjson
+        run: |
+          raw="target/$(basename "${{ matrix.rawjson }}" .json)/release/flp-raw"
+          echo "cwd:      $($raw)"
+          echo "file:     $($raw Cargo.toml)"
+          echo "version:  $($raw -v)"
+          $raw --help | head -1
+          $raw /definitely/missing 2>&1 | head -1 || true
+          out=$($raw)
+          [ "$out" = "$(pwd -P)" ] || { echo "SMOKE FAIL: '$out' != '$(pwd -P)'"; exit 1; }
+          file=$($raw Cargo.toml)
+          [ "$file" = "$(pwd -P)/Cargo.toml" ] || { echo "SMOKE FAIL"; exit 1; }
+          $raw /definitely/missing >/dev/null 2>&1 && { echo "SMOKE FAIL: expected rc!=0"; exit 1; }
+          echo "smoke ok"
       - name: Run benchmark
         run: bench/bench.sh --export-markdown bench.md --export-json bench.json
       - uses: actions/upload-artifact@v4
