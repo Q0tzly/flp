@@ -13,8 +13,21 @@ interface Platform {
   rows: Row[];
 }
 
+// Results exist for `main` and for each tagged release. Show the
+// newest release when one exists — the numbers that shipped.
+function benchPrefix(path: string): string {
+  const file = path.split('/').pop()!;
+  return file.split('-')[0];
+}
+const prefixes = [...new Set(Object.keys(modules).map(benchPrefix))];
+const semver = prefixes
+  .filter((p) => /^v\d+\.\d+\.\d+$/.test(p))
+  .sort((a, b) => a.localeCompare(b, undefined, { numeric: true }))
+  .pop();
+const wanted = semver ?? 'main';
+
 const platforms: Platform[] = Object.entries(modules)
-  .filter(([path]) => path.endsWith('.json'))
+  .filter(([path]) => path.endsWith('.json') && benchPrefix(path) === wanted)
   .map(([path, mod]: [string, any]) => {
     const data = mod.default;
     const file = path.split('/').pop()!.replace('.json', '');
