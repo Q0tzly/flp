@@ -20,8 +20,15 @@ add() {
     cmds+=("$2")
 }
 
-add "flp (cwd)" "$flp"
-add "flp (file)" "$flp Cargo.toml"
+# The default build is dynamically linked against glibc on linux; naming
+# the series honestly matters because the shipped release binary is the
+# libc-less raw one, which is much faster.
+case "$(uname -s)" in
+    Linux) flp_label="flp glibc" ;;
+    *)     flp_label="flp" ;;
+esac
+add "$flp_label (cwd)" "$flp"
+add "$flp_label (file)" "$flp Cargo.toml"
 
 # On Linux, also measure the static musl build when its target is installed.
 musl_target=""
