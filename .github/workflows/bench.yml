@@ -13,29 +13,32 @@ env:
 
 jobs:
   bench:
-    name: bench (linux-${{ matrix.arch }})
+    name: bench (${{ matrix.plat }})
     runs-on: ${{ matrix.os }}
     strategy:
       fail-fast: false
       matrix:
         include:
-          - { os: ubuntu-latest, arch: x86_64, musl: x86_64-unknown-linux-musl }
-          - { os: ubuntu-24.04-arm, arch: aarch64, musl: aarch64-unknown-linux-musl }
+          - { os: ubuntu-latest, plat: linux-x86_64, musl: x86_64-unknown-linux-musl }
+          - { os: ubuntu-24.04-arm, plat: linux-aarch64, musl: aarch64-unknown-linux-musl }
+          - { os: macos-latest, plat: macos-aarch64, musl: "" }
     steps:
       - uses: actions/checkout@v4
         with:
           fetch-depth: 0
       - uses: dtolnay/rust-toolchain@stable
-        with:
-          targets: ${{ matrix.musl }}
+      - name: Add musl target
+        if: matrix.musl != ''
+        run: rustup target add ${{ matrix.musl }}
       - uses: taiki-e/install-action@hyperfine
       - name: Install musl tools
+        if: matrix.musl != ''
         run: sudo apt-get update && sudo apt-get install -y musl-tools
       - name: Run benchmark
         run: bench/bench.sh --export-markdown bench.md --export-json bench.json
       - uses: actions/upload-artifact@v4
         with:
-          name: bench-${{ matrix.arch }}
+          name: bench-${{ matrix.plat }}
           path: |
             bench.md
             bench.json
@@ -55,14 +58,16 @@ jobs:
           git config user.name "github-actions[bot]"
           git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
           mkdir -p bench/results
-          for arch in x86_64 aarch64; do
-            cp "artifacts/bench-$arch/bench.md" "bench/results/${GITHUB_REF_NAME}-linux-$arch.md"
-            cp "artifacts/bench-$arch/bench.json" "bench/results/${GITHUB_REF_NAME}-linux-$arch.json"
+          for dir in artifacts/bench-*/; do
+            plat=$(basename "$dir")
+            plat=${plat#bench-}
+            cp "$dir/bench.md" "bench/results/${GITHUB_REF_NAME}-$plat.md"
+            cp "$dir/bench.json" "bench/results/${GITHUB_REF_NAME}-$plat.json"
           done
           git add bench/results
           if git diff --cached --quiet; then
             echo "no changes"
             exit 0
           fi
-          git commit -m "bench: Add ${GITHUB_REF_NAME} linux results"
+          git commit -m "bench: Add ${GITHUB_REF_NAME} results"
           git push origin main

@@ -24,7 +24,12 @@ const platforms: Platform[] = Object.entries(modules)
       memMiB: r.summary.memory_peak_resident.mean / 1048576,
     }));
     rows.sort((a, b) => a.meanUs - b.meanUs);
-    return { id: file, label: file.replace(/^main-/, '').replace('linux-', 'Linux '), rows };
+    const label = file
+      .replace(/^[^-]+-/, '')
+      .replaceAll('-', ' ')
+      .replace('linux', 'Linux')
+      .replace('macos', 'macOS');
+    return { id: file, label, rows };
   })
   .sort((a, b) => a.label.localeCompare(b.label));
 
