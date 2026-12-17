@@ -165,3 +165,38 @@ Findings:
 Verdict: unlike macOS, linux has real headroom. 85µs is small but it is
 a quarter of the total runtime, and "we deleted libc itself" is exactly
 the genre of this project. The rewrite is justified.
+
+## 2026-12-17: the deletion — libc-less flp ships and wins
+
+The rewrite exists: `raw/` in the repo, a no_std no_main implementation
+of the entire CLI. Arguments are read straight off the initial process
+stack, canonicalization is `openat(O_PATH)` on the input followed by a
+readlink of `/proc/self/fd/N` (the kernel resolves everything), tty
+detection is a raw TCGETS ioctl, output is write(2). Linked with
+rust-lld against no crt objects at all. 8.8 kilobytes.
+
+First bench run including it (CI, hyperfine, within-run ratios):
+
+| binary | x86_64 | aarch64 |
+|:---|---:|---:|
+| flp raw | **340µs** | **314µs** |
+| flp musl | 417µs | 375µs |
+| flp glibc | 898µs | 760µs |
+| realpath | 2338µs | 774µs |
+
+Deleting crt, libc and the Rust runtime together bought ~60-80µs over
+the musl build — almost exactly the budget the floor probe predicted
+(85-95µs above the asm floor, minus the real work the binary must
+actually do). flp raw is now roughly 7x faster than realpath on x86_64
+and 2.5x on aarch64 within-run.
+
+Correctness was not sacrificed for this: the full CLI contract is
+reimplemented byte-for-byte — same help text, same error strings in the
+`path: message (os error N)` format, same exit codes (0/1/2), same
+first-decisive-argument-wins parsing order, same NO_COLOR semantics.
+One deliberate upgrade: error messages echo path bytes verbatim instead
+of lossy-converting them, so the raw build handles non-UTF-8 paths more
+correctly than the std one. It cost nothing, because of course it did.
+
+Amusing footnote: since the binary links literally nothing, its startup
+is exec, a handful of syscalls, and exit. There is no further down.

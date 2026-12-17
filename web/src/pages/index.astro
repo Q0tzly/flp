@@ -38,9 +38,9 @@ function fastest(rows: Row[], needle: string): Row | undefined {
 }
 
 const x86 = platforms.find((p) => p.id.includes('x86_64'));
-const musl = x86 && fastest(x86.rows, 'flp musl (file)');
+const champion = x86 && (fastest(x86.rows, 'flp raw (file)') ?? fastest(x86.rows, 'flp musl (file)'));
 const rp = x86 && fastest(x86.rows, 'realpath (file)');
-const speedup = musl && rp ? (rp.meanUs / musl.meanUs).toFixed(1) : null;
+const speedup = champion && rp ? (rp.meanUs / champion.meanUs).toFixed(1) : null;
 
 const chapters = [
   {
@@ -60,6 +60,12 @@ const chapters = [
     title: 'The truth',
     body: 'The x86 outlier was never about x86. Modern Ubuntu ships realpath as a Rust binary — uutils — dragging libsystemd, libselinux and libpcre2 through 41,905 relocations at every startup. The performance story was a linker story all along.',
     link: 'https://github.com/Q0tzly/flp/blob/main/bench/INVESTIGATIONS.md',
+  },
+  {
+    num: '04',
+    title: 'The deletion',
+    body: 'So we deleted the rest. No std, no libc, no crt: arguments read straight off the initial stack, the kernel canonicalizing paths through /proc/self/fd, output written with raw syscalls. 8.8 kilobytes. On macOS the same experiment gained exactly zero milliseconds — the write-up explains why, and it is the best part.',
+    link: 'https://github.com/Q0tzly/flp/tree/main/raw',
   },
 ];
 ---
@@ -204,7 +210,8 @@ const chapters = [
       .bar-track { height: 18px; background: rgba(255, 255, 255, 0.04); border-radius: 4px; overflow: hidden; }
       .bar-fill { height: 100%; border-radius: 4px; background: var(--muted); }
       .bar-fill.flp { background: var(--green); }
-      .bar-fill.musl { background: var(--cyan); }
+      .bar-fill.musl { background: #3a6b77; }
+      .bar-fill.raw { background: var(--cyan); }
       .bar-row .val {
         font-family: var(--mono);
         font-size: 12px;
@@ -321,7 +328,7 @@ const chapters = [
                     <span class="name" title={r.name}>{r.name}</span>
                     <span class="bar-track">
                       <span
-                        class={`bar-fill ${r.name.includes('musl') ? 'musl' : r.name.startsWith('flp') ? 'flp' : ''}`}
+                        class={`bar-fill ${r.name.includes('raw') ? 'raw' : r.name.includes('musl') ? 'musl' : r.name.startsWith('flp') ? 'flp' : ''}`}
                         style={`width:${Math.max(3, (r.meanUs / slowest) * 100)}%`}
                       ></span>
                     </span>
@@ -333,7 +340,7 @@ const chapters = [
           })}
         </div>
         <p class="footnote">
-          ¹ <code>flp musl</code> vs <code>realpath</code> on the same machine in the same run.
+          ¹ the fastest <code>flp</code> build vs <code>realpath</code> on the same machine in the same run.
           Linux numbers are lower than macOS because there is no dyld. CI runners are shared
           machines: absolute values drift, ratios within a run do not. Yes, we documented
           that too — it's in <a href="https://github.com/Q0tzly/flp/blob/main/bench/INVESTIGATIONS.md" style="color:var(--cyan)">the investigation notes</a>.
@@ -344,7 +351,7 @@ const chapters = [
         <h2><span class="hash">#</span>The investigation</h2>
         <p class="lede">
           What happens when you benchmark a trivial tool with total sincerity.
-          A three-part series, unfortunately nonfiction.
+          A four-part series, unfortunately nonfiction.
         </p>
         <div class="chapters">
           {chapters.map((c) => (
