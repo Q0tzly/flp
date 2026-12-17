@@ -1,0 +1,64 @@
+name: Debug realpath startup
+
+on:
+  workflow_dispatch:
+
+env:
+  CARGO_TERM_COLOR: always
+
+jobs:
+  probe:
+    name: probe (linux-${{ matrix.arch }})
+    runs-on: ${{ matrix.os }}
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { os: ubuntu-latest, arch: x86_64, musl: x86_64-unknown-linux-musl }
+          - { os: ubuntu-24.04-arm, arch: aarch64, musl: aarch64-unknown-linux-musl }
+    steps:
+      - uses: actions/checkout@v4
+      - uses: dtolnay/rust-toolchain@stable
+        with:
+          targets: ${{ matrix.musl }}
+      - uses: taiki-e/install-action@hyperfine
+      - name: Install musl tools and strace
+        run: sudo apt-get update && sudo apt-get install -y musl-tools strace
+      - run: cargo build --release --locked --target ${{ matrix.musl }} && cargo build --release --locked
+      - name: Environment
+        run: |
+          uname -a
+          grep -m1 'model name' /proc/cpuinfo || grep -m1 'cpu model' /proc/cpuinfo || true
+          nproc
+          ldd --version | head -1
+      - name: Library links
+        run: |
+          echo "== realpath =="
+          ls -l "$(command -v realpath)"
+          ldd "$(command -v realpath)"
+          echo "== /usr/bin/true =="
+          ldd /usr/bin/true
+          echo "== flp (glibc) =="
+          ldd target/release/flp
+          echo "== flp (musl) =="
+          ldd "target/${{ matrix.musl }}/release/flp" || true
+      - name: ld.so statistics
+        run: |
+          echo "== realpath =="
+          LD_DEBUG=statistics realpath . 2>&1 >/dev/null | tail -25 || true
+      - name: Build nop probes
+        run: |
+          echo 'int main(void){return 0;}' > /tmp/nop.c
+          gcc -O2 -o /tmp/nop /tmp/nop.c
+          gcc -O2 -static -o /tmp/nop-static /tmp/nop.c
+      - name: hyperfine probe
+        run: |
+          hyperfine --shell none --warmup 50 \
+            -n "nop (dynamic)" /tmp/nop \
+            -n "nop (static)" /tmp/nop-static \
+            -n "true (coreutils)" /usr/bin/true \
+            -n "realpath" "$(command -v realpath) ." \
+            -n "flp (glibc)" "$PWD/target/release/flp" \
+            -n "flp (musl)" "$PWD/target/${{ matrix.musl }}/release/flp" 2>&1 | grep -E '^(Benchmark|  Wall)'
+      - name: strace realpath
+        run: strace -c -o /tmp/st.out realpath . >/dev/null; cat /tmp/st.out || true
