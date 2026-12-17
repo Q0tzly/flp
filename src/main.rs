@@ -1,5 +1,6 @@
 use std::env;
 use std::fmt;
+use std::io;
 use std::path::Path;
 use std::process;
 
@@ -12,7 +13,7 @@ enum Command {
 #[derive(Debug)]
 enum AppError {
     TooManyArgs,
-    NotFound { path: String },
+    NotFound { path: String, source: io::Error },
 }
 
 impl fmt::Display for AppError {
@@ -25,11 +26,11 @@ impl fmt::Display for AppError {
                  \x1b[1m\x1b[32mUsage:\x1b[0m\n  \x1b[36m{} -h, --help     \x1b[0mput help",
                 name
             ),
-            Self::NotFound { path } => write!(
+            Self::NotFound { path, source } => write!(
                 f,
-                "\x1b[31m\x1b[1mError: \x1b[0mNo such file or directory: {}\n\n\
+                "\x1b[31m\x1b[1mError: \x1b[0m{}: {}\n\n\
                  \x1b[1m\x1b[32mUsage:\x1b[0m\n  \x1b[36m{} -h, --help     \x1b[0mput help",
-                path, name
+                path, source, name
             ),
         }
     }
@@ -52,8 +53,9 @@ fn resolve_path(input: &str) -> Result<String, AppError> {
     Path::new(input)
         .canonicalize()
         .map(|p| p.to_string_lossy().into_owned())
-        .map_err(|_| AppError::NotFound {
+        .map_err(|source| AppError::NotFound {
             path: input.to_string(),
+            source,
         })
 }
 
@@ -102,7 +104,7 @@ mod tests {
     fn resolve_nonexistent() {
         let result = resolve_path("/this/should/not/exist");
         assert!(
-            matches!(result, Err(AppError::NotFound { path }) if path == "/this/should/not/exist")
+            matches!(result, Err(AppError::NotFound { path, .. }) if path == "/this/should/not/exist")
         );
     }
 
@@ -147,9 +149,11 @@ mod tests {
     fn display_error_not_found() {
         let err = AppError::NotFound {
             path: "foo".to_string(),
+            source: io::Error::new(io::ErrorKind::PermissionDenied, "test"),
         };
         let msg = err.to_string();
         assert!(msg.contains("foo"));
+        assert!(msg.contains("test"));
         assert!(msg.contains("Usage:"));
     }
 }
