@@ -128,9 +128,41 @@ mod tests {
 
     #[test]
     fn resolve_current_dir() {
-        let result = resolve_path(OsStr::new("."));
-        assert!(result.is_ok());
-        assert!(!result.unwrap().is_empty());
+        let result = resolve_path(OsStr::new(".")).unwrap();
+        let expected = env::current_dir()
+            .unwrap()
+            .canonicalize()
+            .unwrap()
+            .to_string_lossy()
+            .into_owned();
+        assert_eq!(result, expected);
+    }
+
+    #[test]
+    fn resolve_file_in_dir() {
+        let dir = tempfile::tempdir().unwrap();
+        let file = dir.path().join("some file.txt");
+        std::fs::write(&file, b"").unwrap();
+        let result = resolve_path(file.as_os_str()).unwrap();
+        assert_eq!(
+            result,
+            file.canonicalize().unwrap().to_string_lossy().as_ref()
+        );
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn resolve_symlink_to_target() {
+        let dir = tempfile::tempdir().unwrap();
+        let target = dir.path().join("target");
+        std::fs::create_dir(&target).unwrap();
+        let link = dir.path().join("link");
+        std::os::unix::fs::symlink(&target, &link).unwrap();
+        let result = resolve_path(link.as_os_str()).unwrap();
+        assert_eq!(
+            result,
+            target.canonicalize().unwrap().to_string_lossy().as_ref()
+        );
     }
 
     #[test]
