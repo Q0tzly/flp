@@ -27,9 +27,10 @@ cargo build --release
 2. Bump version in `Cargo.toml` following semver
 3. Run full test suite: `cargo test`
 4. Commit version bump with the functional change (not a separate commit)
-5. Tag: `git tag vX.Y.Z`
-6. Push tag: `git push origin vX.Y.Z`
-7. Publish to crates.io: `cargo publish`
+5. Tag and push: `git tag vX.Y.Z && git push origin vX.Y.Z`
+6. The release workflow verifies the tag matches the version, builds the
+   binaries, creates the GitHub release, and publishes to crates.io via
+   trusted publishing
 
 ## Contact
 
