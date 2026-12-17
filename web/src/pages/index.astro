@@ -57,9 +57,13 @@ const speedup = champion && rp ? (rp.meanUs / champion.meanUs).toFixed(1) : null
 
 // Binary sizes for the same data set, when the bench run recorded them.
 const sizeModules = import.meta.glob('../data/bench/*-sizes.json', { eager: true });
-const sizesEntry = Object.entries(sizeModules).find(
-  ([path]) => path.includes(`${wanted}-linux-x86_64-sizes.json`),
-);
+const sizesEntry =
+  Object.entries(sizeModules).find(([path]) =>
+    path.includes(`${wanted}-linux-x86_64-sizes.json`),
+  ) ??
+  Object.entries(sizeModules).find(([path]) =>
+    path.includes(`main-linux-x86_64-sizes.json`),
+  );
 const sizes = sizesEntry ? (sizesEntry[1] as any).default : null;
 const rawKiB = sizes?.['flp raw'] ? (sizes['flp raw'] / 1024).toFixed(1) : null;
 
