@@ -98,7 +98,16 @@ jobs:
       - name: Create release
         env:
           GH_TOKEN: ${{ github.token }}
-        run: gh release create "$GITHUB_REF_NAME" dist/* --repo "$GITHUB_REPOSITORY" --generate-notes --verify-tag
+        run: |
+          gh release create "$GITHUB_REF_NAME" dist/* --repo "$GITHUB_REPOSITORY" --generate-notes --verify-tag
+          # prepend the truth about the linux asset names to the generated notes
+          gh release view "$GITHUB_REF_NAME" --json body --jq .body > generated-notes.md
+          cat > preamble.md <<'EOF2'
+          **A note on the linux assets**: the `*-unknown-linux-musl` tarballs contain the **libc-less** build — no std, no libc, no crt; the kernel canonicalizes the path and the whole thing is three syscalls. The musl triple in the filename is kept as a compatibility selector so installers such as mise pick the asset automatically, but the binary inside links nothing at all. `cargo install flp` builds the portable implementation instead. Details and benchmarks: https://flp.q0tzly.dev
+
+          EOF2
+          cat preamble.md generated-notes.md > notes.md
+          gh release edit "$GITHUB_REF_NAME" --notes-file notes.md
 
   publish:
     needs: release
