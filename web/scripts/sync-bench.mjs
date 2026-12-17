@@ -29,7 +29,7 @@ for (const file of readdirSync(src)) {
     full.results.map((r) => ({
       name: r.name ?? r.command,
       meanUs: r.summary.time_wall_clock.mean * 1e6,
-      memMiB: r.summary.memory_peak_resident.mean / 1048576,
+      memMiB: (r.summary.memory_peak_resident?.mean ?? 0) / 1048576,
     }));
   writeFileSync(join(dst, file), JSON.stringify({ rows }));
 }

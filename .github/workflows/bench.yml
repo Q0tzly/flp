@@ -22,6 +22,7 @@ jobs:
           - { os: ubuntu-latest, plat: linux-x86_64, musl: x86_64-unknown-linux-musl, rawjson: x86_64-linux-musl-raw.json }
           - { os: ubuntu-24.04-arm, plat: linux-aarch64, musl: aarch64-unknown-linux-musl, rawjson: aarch64-linux-musl-raw.json }
           - { os: macos-latest, plat: macos-aarch64, musl: "" }
+          - { os: windows-latest, plat: windows-x86_64, musl: "" }
     steps:
       - uses: actions/checkout@v4
         with:
@@ -56,6 +57,7 @@ jobs:
           $raw /definitely/missing >/dev/null 2>&1 && { echo "SMOKE FAIL: expected rc!=0"; exit 1; }
           echo "smoke ok"
       - name: Run benchmark
+        shell: bash
         run: bench/bench.sh --export-markdown bench.md --export-json bench.json
       - name: Record binary sizes
         shell: bash
@@ -98,7 +100,7 @@ jobs:
                 {
                     "name": r.get("name") or r.get("command"),
                     "meanUs": r["summary"]["time_wall_clock"]["mean"] * 1e6,
-                    "memMiB": r["summary"]["memory_peak_resident"]["mean"] / 1048576,
+                    "memMiB": (r["summary"].get("memory_peak_resident") or {}).get("mean", 0) / 1048576,
                 }
                 for r in full["results"]
             ]

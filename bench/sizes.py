@@ -21,8 +21,10 @@ if rawjson:
     candidates["flp raw"] = f"target/{rawdir}/release/flp-raw"
 
 for name, path in candidates.items():
-    if os.path.isfile(path):
-        sizes[name] = os.path.getsize(path)
+    for candidate in (path, path + ".exe"):
+        if os.path.isfile(candidate):
+            sizes[name] = os.path.getsize(candidate)
+            break
 
 json.dump(sizes, open("sizes.json", "w"), indent=1)
 print(sizes)

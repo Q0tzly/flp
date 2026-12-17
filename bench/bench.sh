@@ -12,6 +12,11 @@ fi
 
 cargo build --release --locked
 flp="$PWD/target/release/flp"
+windows=""
+if uname -s | grep -qiE 'mingw|msys|cygwin'; then
+    windows=1
+    flp="$(cygpath -m "$PWD")/target/release/flp.exe"
+fi
 
 names=()
 cmds=()
@@ -57,25 +62,33 @@ if [ -n "$raw_target" ] && [ -x "target/$raw_target/release/flp-raw" ]; then
     add "flp raw (file)" "$raw_bin Cargo.toml"
 fi
 
-if command -v realpath >/dev/null 2>&1; then
-    realpath_bin=$(command -v realpath)
-    add "realpath (cwd)" "$realpath_bin ."
-    add "realpath (file)" "$realpath_bin Cargo.toml"
-fi
+# The unix reference tools only exist as msys binaries on windows, whose
+# paths a native hyperfine cannot execute with --shell none; and even if
+# it could, posix emulation numbers would mean nothing.
+if [ -z "$windows" ]; then
+    if command -v realpath >/dev/null 2>&1; then
+        realpath_bin=$(command -v realpath)
+        add "realpath (cwd)" "$realpath_bin ."
+        add "realpath (file)" "$realpath_bin Cargo.toml"
+    fi
 
-if [ -x /bin/pwd ]; then
-    add "pwd -P" "/bin/pwd -P"
-fi
+    if [ -x /bin/pwd ]; then
+        add "pwd -P" "/bin/pwd -P"
+    fi
 
-# macOS readlink lacks -f; use greadlink (coreutils) when present.
-readlink_bin=""
-if command -v greadlink >/dev/null 2>&1; then
-    readlink_bin=$(command -v greadlink)
-elif command -v readlink >/dev/null 2>&1 && readlink -f . >/dev/null 2>&1; then
-    readlink_bin=$(command -v readlink)
-fi
-if [ -n "$readlink_bin" ]; then
-    add "readlink -f (file)" "$readlink_bin -f Cargo.toml"
+    # macOS readlink lacks -f; use greadlink (coreutils) when present.
+    readlink_bin=""
+    if command -v greadlink >/dev/null 2>&1; then
+        readlink_bin=$(command -v greadlink)
+    elif command -v readlink >/dev/null 2>&1 && readlink -f . >/dev/null 2>&1; then
+        readlink_bin=$(command -v readlink)
+    fi
+    if [ -n "$readlink_bin" ]; then
+        add "readlink -f (file)" "$readlink_bin -f Cargo.toml"
+    fi
+else
+    # On windows the interesting reference is the shell people actually use.
+    add "powershell Resolve-Path" 'powershell.exe -NoProfile -Command "Resolve-Path ."'
 fi
 
 args=(--warmup 50 --shell none)

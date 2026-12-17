@@ -37,7 +37,8 @@ const platforms: Platform[] = Object.entries(modules)
       .replace(/^[^-]+-/, '')
       .replaceAll('-', ' ')
       .replace('linux', 'Linux')
-      .replace('macos', 'macOS');
+      .replace('macos', 'macOS')
+      .replace('windows', 'Windows');
     return { id: file, label, rows };
   })
   .sort((a, b) => a.label.localeCompare(b.label));
@@ -67,30 +68,40 @@ const chapters = [
   {
     num: '01',
     title: 'The defeat',
+    stat: '1.5x',
+    statCaption: 'slower than realpath on macOS, before touching anything',
     body: 'On macOS, flp loses to realpath. 1.5x slower, 1.6x the memory. The investigation begins with a loss, because honest benchmarking starts wherever the numbers land.',
     link: 'https://github.com/Q0tzly/flp/blob/main/bench/BASELINE.md',
   },
   {
     num: '02',
     title: 'The reversal',
+    stat: '328µs',
+    statCaption: 'static musl vs 2ms+ for realpath on the same linux box',
     body: 'On Linux the picture flips. The static musl build runs in 328µs — 6x faster than realpath on the same machine. Not because of the code, which is identical, but because static linking skips the dynamic loader entirely.',
     link: 'https://github.com/Q0tzly/flp/tree/main/bench/results',
   },
   {
     num: '03',
     title: 'The truth',
+    stat: '41,905',
+    statCaption: 'relocations the uutils realpath pays at every single startup',
     body: 'The x86 outlier was never about x86. Modern Ubuntu ships realpath as a Rust binary — uutils — dragging libsystemd, libselinux and libpcre2 through 41,905 relocations at every startup. The performance story was a linker story all along.',
     link: 'https://github.com/Q0tzly/flp/blob/main/bench/INVESTIGATIONS.md',
   },
   {
     num: '04',
     title: 'The deletion',
+    stat: '3',
+    statCaption: 'syscalls on the success path: readlinkat, write, exit',
     body: 'So we deleted the rest. No std, no libc, no crt: arguments read straight off the initial stack, the kernel canonicalizing paths through /proc/self/fd, output written with raw syscalls. 8.8 kilobytes. On macOS the same experiment gained exactly zero milliseconds — the write-up explains why, and it is the best part.',
     link: 'https://github.com/Q0tzly/flp/tree/main/raw',
   },
   {
     num: '05',
     title: 'The molasses',
+    stat: '7.1ms',
+    statCaption: 'the cost of doing absolutely nothing on windows',
     body: 'Windows was measured last, for completeness. A cmd that does nothing costs 7.1ms there; flp, doing real work, costs 5.8ms. The spawn floor is twenty times the linux one, optimization is structurally pointless, and flp is somehow 42x faster than PowerShell at the same job. Also the \\\\?\\ prefix wart got fixed along the way.',
     link: 'https://github.com/Q0tzly/flp/blob/main/bench/INVESTIGATIONS.md',
   },
@@ -234,8 +245,8 @@ const chapters = [
         overflow: hidden;
         text-overflow: ellipsis;
       }
-      .bar-track { height: 18px; background: rgba(255, 255, 255, 0.04); border-radius: 4px; overflow: hidden; }
-      .bar-fill { height: 100%; border-radius: 4px; background: var(--muted); }
+      .bar-track { display: block; height: 18px; background: rgba(255, 255, 255, 0.04); border-radius: 4px; overflow: hidden; }
+      .bar-fill { display: block; height: 100%; border-radius: 4px; background: var(--muted); }
       .bar-fill.flp { background: var(--green); }
       .bar-fill.musl { background: #3a6b77; }
       .bar-fill.raw { background: var(--cyan); }
@@ -248,20 +259,39 @@ const chapters = [
       .footnote { margin-top: 20px; font-size: 13px; color: var(--muted); }
       .footnote code { color: var(--amber); }
 
-      /* chapters */
-      .chapters { display: grid; grid-template-columns: repeat(auto-fit, minmax(260px, 1fr)); gap: 24px; }
+      /* chapters — a vertical evidence report, not a card grid */
+      .chapters { display: flex; flex-direction: column; }
       .chapter {
-        background: var(--panel);
-        border: 1px solid var(--panel-edge);
-        border-radius: 10px;
-        padding: 28px;
-        display: flex;
-        flex-direction: column;
+        display: grid;
+        grid-template-columns: 200px 1fr;
+        gap: 48px;
+        padding: 44px 0;
+        border-top: 1px solid var(--panel-edge);
       }
-      .chapter .num { font-family: var(--mono); color: var(--green); font-size: 13px; }
-      .chapter h3 { margin: 8px 0 12px; font-size: 20px; }
-      .chapter p { color: var(--muted); font-size: 14.5px; flex: 1; }
+      .chapter:last-child { border-bottom: 1px solid var(--panel-edge); }
+      .chapter .num {
+        font-family: var(--mono);
+        color: var(--green);
+        font-size: 12px;
+        letter-spacing: 0.14em;
+      }
+      .chapter .stat {
+        font-family: var(--mono);
+        font-size: 34px;
+        color: var(--text);
+        margin-top: 14px;
+        font-variant-numeric: tabular-nums;
+      }
+      .chapter .stat-caption {
+        color: var(--muted);
+        font-size: 12.5px;
+        line-height: 1.6;
+        margin-top: 10px;
+      }
+      .chapter h3 { margin: 0 0 12px; font-size: 22px; }
+      .chapter p { color: var(--muted); font-size: 15px; line-height: 1.8; max-width: 62ch; }
       .chapter a {
+        display: inline-block;
         margin-top: 16px;
         color: var(--cyan);
         font-family: var(--mono);
@@ -269,6 +299,9 @@ const chapters = [
         text-decoration: none;
       }
       .chapter a:hover { text-decoration: underline; }
+      @media (max-width: 720px) {
+        .chapter { grid-template-columns: 1fr; gap: 14px; padding: 32px 0; }
+      }
 
       /* install */
       .install-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(260px, 1fr)); gap: 24px; }
@@ -383,10 +416,16 @@ const chapters = [
         <div class="chapters">
           {chapters.map((c) => (
             <div class="chapter">
-              <span class="num">{c.num}</span>
-              <h3>{c.title}</h3>
-              <p>{c.body}</p>
-              <a href={c.link}>read the evidence →</a>
+              <div class="meta">
+                <span class="num">CHAPTER {c.num}</span>
+                <div class="stat">{c.stat}</div>
+                <div class="stat-caption">{c.statCaption}</div>
+              </div>
+              <div>
+                <h3>{c.title}</h3>
+                <p>{c.body}</p>
+                <a href={c.link}>read the evidence →</a>
+              </div>
             </div>
           ))}
         </div>
