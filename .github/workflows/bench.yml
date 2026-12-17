@@ -91,9 +91,7 @@ jobs:
             plat=${plat#bench-}
             cp "$dir/bench.md" "bench/results/${GITHUB_REF_NAME}-$plat.md"
             cp "$dir/sizes.json" "bench/results/${GITHUB_REF_NAME}-$plat-sizes.json"
-            # the full hyperfine export embeds every individual run and
-            # is tens of MiB; keep only what consumers need
-            python3 - "$dir/bench.json" "bench/results/${GITHUB_REF_NAME}-$plat.json" <<'PYEOF'
+            python3 bench/squash.py "$dir/bench.json" "bench/results/${GITHUB_REF_NAME}-$plat.json"'
             import json, sys
             full = json.load(open(sys.argv[1]))
             rows = [
