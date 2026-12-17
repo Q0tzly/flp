@@ -168,9 +168,11 @@ mod tests {
 
     #[test]
     fn resolve_nonexistent() {
-        let result = resolve_path(OsStr::new("/this/should/not/exist"));
+        let dir = tempfile::tempdir().unwrap();
+        let missing = dir.path().join("nonexistent");
+        let result = resolve_path(missing.as_os_str());
         assert!(
-            matches!(result, Err(AppError::NotFound { path, .. }) if path == "/this/should/not/exist")
+            matches!(result, Err(AppError::NotFound { path, .. }) if path.as_os_str() == missing.as_os_str())
         );
     }
 
@@ -215,6 +217,22 @@ mod tests {
     fn run_double_dash_treats_option_as_path() {
         assert!(matches!(
             run(&os_args(&["flp", "--", "-h"])),
+            Err(AppError::NotFound { .. })
+        ));
+    }
+
+    #[test]
+    fn run_double_dash_alone_resolves_current_dir() {
+        assert!(matches!(
+            run(&os_args(&["flp", "--"])),
+            Ok(Command::Output(_))
+        ));
+    }
+
+    #[test]
+    fn run_single_dash_is_a_path() {
+        assert!(matches!(
+            run(&os_args(&["flp", "-"])),
             Err(AppError::NotFound { .. })
         ));
     }
