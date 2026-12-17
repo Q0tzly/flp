@@ -200,3 +200,39 @@ correctly than the std one. It cost nothing, because of course it did.
 
 Amusing footnote: since the binary links literally nothing, its startup
 is exec, a handful of syscalls, and exit. There is no further down.
+
+## 2026-12-17: windows, where the floor is made of molasses
+
+Probe on the windows-latest runner, hyperfine `--shell none`:
+
+| command | wall time |
+|:---|---:|
+| powershell -NoProfile Resolve-Path | 242.9ms |
+| cmd /c exit (a process that does nothing) | 7.1ms |
+| **flp** | **5.8ms** |
+| flp Cargo.toml | 5.8-6.0ms |
+
+Findings:
+
+- Windows process creation is not so much a floor as a geological
+  feature. `cmd /c exit` — a process whose entire job is to stop —
+  costs 7.1ms, and flp, doing actual work, comes in *faster* than that
+  at 5.8ms. There is nothing to optimize: flp already does its work
+  inside the noise of the spawn itself.
+- Against the native scripting baseline the numbers are absurd: flp is
+  **42x faster than PowerShell's Resolve-Path** on the same machine.
+  If anyone ever needs a canonical path in a windows shell loop, this
+  is the way.
+- Confirmed live: canonicalize on windows really does produce the
+  `\\?\` verbatim prefix — output was `\\?\D:\a\flp\flp`. That
+  wart is real and is the one remaining windows-specific correctness
+  item. A dunce-style strip is a possible future fix, at the cost of
+  either a dependency or a small unsafe-free reimplementation.
+- For scale: the same spawn costs ~250µs on the linux runners and
+  ~1.3-1.6ms on macOS. Windows is 20x linux. Optimizing flp itself on
+  windows is pointless in exactly the way macOS was pointless, only
+  more so — so, naturally, we measured it precisely.
+
+(The msys realpath comparison did not survive contact with hyperfine's
+`--shell none` argument parsing; the numbers above are the useful ones
+anyway.)
