@@ -57,12 +57,17 @@ jobs:
           echo "smoke ok"
       - name: Run benchmark
         run: bench/bench.sh --export-markdown bench.md --export-json bench.json
+      - name: Record binary sizes
+        shell: bash
+        run: |
+          MUSL_TARGET="${{ matrix.musl }}" RAW_JSON="${{ matrix.rawjson }}" python3 bench/sizes.py
       - uses: actions/upload-artifact@v4
         with:
           name: bench-${{ matrix.plat }}
           path: |
             bench.md
             bench.json
+            sizes.json
 
   publish:
     needs: bench
@@ -84,6 +89,7 @@ jobs:
             plat=${plat#bench-}
             cp "$dir/bench.md" "bench/results/${GITHUB_REF_NAME}-$plat.md"
             cp "$dir/bench.json" "bench/results/${GITHUB_REF_NAME}-$plat.json"
+            cp "$dir/sizes.json" "bench/results/${GITHUB_REF_NAME}-$plat-sizes.json"
           done
           git add bench/results
           if git diff --cached --quiet; then
