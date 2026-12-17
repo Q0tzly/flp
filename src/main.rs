@@ -1,4 +1,5 @@
 use std::env;
+use std::ffi::{OsStr, OsString};
 use std::fmt;
 use std::io;
 use std::path::Path;
@@ -13,7 +14,7 @@ enum Command {
 #[derive(Debug)]
 enum AppError {
     TooManyArgs,
-    NotFound { path: String, source: io::Error },
+    NotFound { path: OsString, source: io::Error },
 }
 
 impl fmt::Display for AppError {
@@ -30,7 +31,9 @@ impl fmt::Display for AppError {
                 f,
                 "\x1b[31m\x1b[1mError: \x1b[0m{}: {}\n\n\
                  \x1b[1m\x1b[32mUsage:\x1b[0m\n  \x1b[36m{} -h, --help     \x1b[0mput help",
-                path, source, name
+                path.to_string_lossy(),
+                source,
+                name
             ),
         }
     }
@@ -49,24 +52,24 @@ fn help_text() -> String {
     )
 }
 
-fn resolve_path(input: &str) -> Result<String, AppError> {
+fn resolve_path(input: &OsStr) -> Result<String, AppError> {
     Path::new(input)
         .canonicalize()
         .map(|p| p.to_string_lossy().into_owned())
         .map_err(|source| AppError::NotFound {
-            path: input.to_string(),
+            path: input.to_os_string(),
             source,
         })
 }
 
-fn run(args: &[String]) -> Result<Command, AppError> {
+fn run(args: &[OsString]) -> Result<Command, AppError> {
     match args.len() {
-        1 => resolve_path(".").map(Command::Output),
+        1 => resolve_path(OsStr::new(".")).map(Command::Output),
         2 => {
             let arg = &args[1];
-            match arg.as_str() {
-                "-h" | "--help" => Ok(Command::Help),
-                "-v" | "--version" => Ok(Command::Version),
+            match arg.to_str() {
+                Some("-h") | Some("--help") => Ok(Command::Help),
+                Some("-v") | Some("--version") => Ok(Command::Version),
                 _ => resolve_path(arg).map(Command::Output),
             }
         }
@@ -75,7 +78,7 @@ fn run(args: &[String]) -> Result<Command, AppError> {
 }
 
 fn main() {
-    let args: Vec<String> = env::args().collect();
+    let args: Vec<OsString> = env::args_os().collect();
     match run(&args) {
         Ok(Command::Output(s)) => println!("{}", s),
         Ok(Command::Help) => println!("{}", help_text()),
@@ -93,16 +96,20 @@ fn main() {
 mod tests {
     use super::*;
 
+    fn os_args(list: &[&str]) -> Vec<OsString> {
+        list.iter().map(OsString::from).collect()
+    }
+
     #[test]
     fn resolve_current_dir() {
-        let result = resolve_path(".");
+        let result = resolve_path(OsStr::new("."));
         assert!(result.is_ok());
         assert!(!result.unwrap().is_empty());
     }
 
     #[test]
     fn resolve_nonexistent() {
-        let result = resolve_path("/this/should/not/exist");
+        let result = resolve_path(OsStr::new("/this/should/not/exist"));
         assert!(
             matches!(result, Err(AppError::NotFound { path, .. }) if path == "/this/should/not/exist")
         );
@@ -110,13 +117,13 @@ mod tests {
 
     #[test]
     fn run_default() {
-        assert!(matches!(run(&["flp".to_string()]), Ok(Command::Output(_))));
+        assert!(matches!(run(&os_args(&["flp"])), Ok(Command::Output(_))));
     }
 
     #[test]
     fn run_help() {
         assert!(matches!(
-            run(&["flp".to_string(), "--help".to_string()]),
+            run(&os_args(&["flp", "--help"])),
             Ok(Command::Help)
         ));
     }
@@ -124,7 +131,7 @@ mod tests {
     #[test]
     fn run_version() {
         assert!(matches!(
-            run(&["flp".to_string(), "--version".to_string()]),
+            run(&os_args(&["flp", "--version"])),
             Ok(Command::Version)
         ));
     }
@@ -132,7 +139,7 @@ mod tests {
     #[test]
     fn run_too_many_args() {
         assert!(matches!(
-            run(&["flp".to_string(), "a".to_string(), "b".to_string()]),
+            run(&os_args(&["flp", "a", "b"])),
             Err(AppError::TooManyArgs)
         ));
     }
@@ -148,7 +155,7 @@ mod tests {
     #[test]
     fn display_error_not_found() {
         let err = AppError::NotFound {
-            path: "foo".to_string(),
+            path: OsString::from("foo"),
             source: io::Error::new(io::ErrorKind::PermissionDenied, "test"),
         };
         let msg = err.to_string();
