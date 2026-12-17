@@ -36,11 +36,13 @@ few syscalls.
 
 ## Phase 3: Website
 
-- [ ] `web/` inside this repository — the joke only works as one package,
+- [x] `web/` inside this repository — the joke only works as one package,
       so no separate repo
-- [ ] an overdesigned landing page for an intentionally simple tool
+- [x] an overdesigned landing page for an intentionally simple tool —
+      live at https://flp.q0tzly.workers.dev
 - [ ] benchmark results published automatically from CI on each release
-- [ ] download links wired to GitHub releases
+      (workflow ready; awaiting Cloudflare secrets)
+- [x] download links wired to GitHub releases
 
 ## Phase 4: Continuous measurement
 
