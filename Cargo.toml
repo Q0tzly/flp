@@ -23,3 +23,8 @@ strip = true
 lto = "fat"
 codegen-units = 1
 panic = "abort"
+
+[workspace]
+members = [".", "raw"]
+default-members = ["."]
+resolver = "2"
