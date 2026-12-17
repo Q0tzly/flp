@@ -1,0 +1,53 @@
+name: Windows probe
+
+on:
+  workflow_dispatch:
+
+# One-shot investigation, same genre as the linux floor probe: what does
+# process creation cost on windows, where does flp sit relative to it,
+# and what does the output even look like (the \\?\ question).
+
+jobs:
+  probe:
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: dtolnay/rust-toolchain@stable
+      - uses: taiki-e/install-action@hyperfine
+
+      - name: Build flp
+        run: cargo build --release --locked
+
+      - name: What does the output look like
+        shell: bash
+        run: |
+          ./target/release/flp.exe
+          ./target/release/flp.exe Cargo.toml
+          echo "version: $(./target/release/flp.exe -v)"
+
+      - name: Measure
+        shell: bash
+        run: |
+          flp="$PWD/target/release/flp.exe"
+          # git-bash coreutils are msys2-runtime binaries: a dynamic
+          # runtime of windows' own kind, so an honest comparison.
+          hyperfine --shell none --warmup 50 --runs 300 \
+            -n "flp" "$flp" \
+            -n "flp (file)" "$flp Cargo.toml" \
+            -n "realpath (msys)" "C:/Program Files/Git/usr/bin/realpath.exe ." \
+            2>&1 | tail -20 || true
+          # powershell as the native-scripting baseline
+          hyperfine --shell none --warmup 20 --runs 100 \
+            -n "powershell Resolve-Path" "powershell -NoProfile -Command \"(Resolve-Path .).Path > \$null\"" \
+            -n "flp" "$flp" \
+            2>&1 | tail -12 || true
+
+      - name: Spawn cost floor
+        shell: bash
+        run: |
+          # cmd.exe builtin as the closest thing windows has to a cheap
+          # no-op process, plus the empty binary test if cl is available
+          hyperfine --shell none --warmup 20 --runs 100 \
+            -n "cmd /c exit" "cmd /c exit" \
+            -n "flp" "$PWD/target/release/flp.exe" \
+            2>&1 | tail -12 || true
