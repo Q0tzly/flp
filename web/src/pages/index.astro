@@ -26,19 +26,33 @@ const semver = prefixes
   .pop();
 const wanted = semver ?? 'main';
 
-const platforms: Platform[] = Object.entries(modules)
-  .filter(([path]) => path.endsWith('.json') && !path.endsWith('-sizes.json') && benchPrefix(path) === wanted)
-  .map(([path, mod]: [string, any]) => {
+// Platforms join the matrix at different times: windows has no data in
+// the v0.3.1 tag because it did not exist yet. Pick the newest release
+// data per platform, falling back to main for platforms a release
+// does not cover — and say so in the label.
+const byPlat = new Map<string, { path: string; mod: any; score: number }>();
+for (const [path, mod] of Object.entries(modules)) {
+  if (!path.endsWith('.json') || path.endsWith('-sizes.json')) continue;
+  const file = path.split('/').pop()!.replace('.json', '');
+  const platKey = file.replace(/^[^-]+-/, '');
+  const prefix = benchPrefix(path);
+  const score = prefix === wanted ? 2 : prefix === 'main' ? 1 : 0;
+  const cur = byPlat.get(platKey);
+  if (!cur || score > cur.score) byPlat.set(platKey, { path, mod, score });
+}
+
+const platforms: Platform[] = [...byPlat.entries()]
+  .map(([platKey, { path, mod }]) => {
     const data = mod.default;
     const file = path.split('/').pop()!.replace('.json', '');
     const rows: Row[] = data.rows;
     rows.sort((a, b) => a.meanUs - b.meanUs);
-    const label = file
-      .replace(/^[^-]+-/, '')
+    let label = platKey
       .replaceAll('-', ' ')
       .replace('linux', 'Linux')
       .replace('macos', 'macOS')
       .replace('windows', 'Windows');
+    if (benchPrefix(path) === 'main' && wanted !== 'main') label += ' (main)';
     return { id: file, label, rows };
   })
   .sort((a, b) => a.label.localeCompare(b.label));
@@ -47,7 +61,7 @@ function fastest(rows: Row[], needle: string): Row | undefined {
   return rows.find((r) => r.name.includes(needle));
 }
 
-const x86 = platforms.find((p) => p.id.includes('x86_64'));
+const x86 = platforms.find((p) => p.id.includes('linux-x86_64'));
 const champion = x86 && (fastest(x86.rows, 'flp raw (file)') ?? fastest(x86.rows, 'flp musl (file)'));
 const rp = x86 && fastest(x86.rows, 'realpath (file)');
 const speedup = champion && rp ? (rp.meanUs / champion.meanUs).toFixed(1) : null;
@@ -392,7 +406,7 @@ const chapters = [
                         style={`width:${Math.max(3, (r.meanUs / slowest) * 100)}%`}
                       ></span>
                     </span>
-                    <span class="val">{r.meanUs.toFixed(0)}µs</span>
+                    <span class="val">{r.meanUs >= 1000 ? `${(r.meanUs / 1000).toFixed(1)}ms` : `${r.meanUs.toFixed(0)}µs`}</span>
                   </div>
                 ))}
               </div>
