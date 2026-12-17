@@ -235,6 +235,25 @@ fn write_usage(out: &mut Out, color: bool) {
 /// Canonicalize by letting the kernel do it: open the path with O_PATH
 /// (no permissions needed on the target itself) and read the resolved
 /// location back out of /proc/self/fd.
+/// Fast path for the no-argument case: the kernel already tracks the
+/// canonical working directory as a symlink, so one readlink does the
+/// whole job with no openat at all.
+fn resolve_cwd(buf: &mut [u8; 4096]) -> Result<usize, usize> {
+    let len = unsafe {
+        sys::syscall4(
+            sys::READLINKAT,
+            AT_FDCWD,
+            "/proc/self/cwd\0".as_ptr() as usize,
+            buf.as_mut_ptr() as usize,
+            buf.len(),
+        )
+    };
+    if len < 0 {
+        return Err(-len as usize);
+    }
+    Ok(len as usize)
+}
+
 fn resolve(path: *const u8, buf: &mut [u8; 4096]) -> Result<usize, usize> {
     let fd = unsafe { sys::syscall4(sys::OPENAT, AT_FDCWD, path as usize, O_PATH | O_CLOEXEC, 0) };
     if fd < 0 {
@@ -373,7 +392,12 @@ unsafe extern "C" fn flp_start(sp: *const usize) -> ! {
             path
         };
         let mut buf = [0u8; 4096];
-        match resolve(target, &mut buf) {
+        let resolved = if path.is_null() {
+            resolve_cwd(&mut buf)
+        } else {
+            resolve(target, &mut buf)
+        };
+        match resolved {
             Ok(len) => {
                 out.push(&buf[..len]);
                 out.push_str("\n");
