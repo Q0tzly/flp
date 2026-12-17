@@ -1,0 +1,381 @@
+---
+const modules = import.meta.glob('../data/bench/*.json', { eager: true });
+
+interface Row {
+  name: string;
+  meanUs: number;
+  memMiB: number;
+}
+
+interface Platform {
+  id: string;
+  label: string;
+  rows: Row[];
+}
+
+const platforms: Platform[] = Object.entries(modules)
+  .filter(([path]) => path.endsWith('.json'))
+  .map(([path, mod]: [string, any]) => {
+    const data = mod.default;
+    const file = path.split('/').pop()!.replace('.json', '');
+    const rows: Row[] = data.results.map((r: any) => ({
+      name: r.name ?? r.command,
+      meanUs: r.summary.time_wall_clock.mean * 1e6,
+      memMiB: r.summary.memory_peak_resident.mean / 1048576,
+    }));
+    rows.sort((a, b) => a.meanUs - b.meanUs);
+    return { id: file, label: file.replace(/^main-/, '').replace('linux-', 'Linux '), rows };
+  })
+  .sort((a, b) => a.label.localeCompare(b.label));
+
+function fastest(rows: Row[], needle: string): Row | undefined {
+  return rows.find((r) => r.name.includes(needle));
+}
+
+const x86 = platforms.find((p) => p.id.includes('x86_64'));
+const musl = x86 && fastest(x86.rows, 'flp musl (file)');
+const rp = x86 && fastest(x86.rows, 'realpath (file)');
+const speedup = musl && rp ? (rp.meanUs / musl.meanUs).toFixed(1) : null;
+
+const chapters = [
+  {
+    num: '01',
+    title: 'The defeat',
+    body: 'On macOS, flp loses to realpath. 1.5x slower, 1.6x the memory. The investigation begins with a loss, because honest benchmarking starts wherever the numbers land.',
+    link: 'https://github.com/Q0tzly/flp/blob/main/bench/BASELINE.md',
+  },
+  {
+    num: '02',
+    title: 'The reversal',
+    body: 'On Linux the picture flips. The static musl build runs in 328µs — 6x faster than realpath on the same machine. Not because of the code, which is identical, but because static linking skips the dynamic loader entirely.',
+    link: 'https://github.com/Q0tzly/flp/tree/main/bench/results',
+  },
+  {
+    num: '03',
+    title: 'The truth',
+    body: 'The x86 outlier was never about x86. Modern Ubuntu ships realpath as a Rust binary — uutils — dragging libsystemd, libselinux and libpcre2 through 41,905 relocations at every startup. The performance story was a linker story all along.',
+    link: 'https://github.com/Q0tzly/flp/blob/main/bench/INVESTIGATIONS.md',
+  },
+];
+---
+
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>flp — the canonical path, perfected</title>
+    <meta name="description" content="flp prints the canonical absolute path of a file or directory. That is all it does. It does it exceptionally well." />
+    <style>
+      :root {
+        --bg: #0b0d10;
+        --panel: #12161d;
+        --panel-edge: #1f2733;
+        --text: #e8ecf1;
+        --muted: #8b95a3;
+        --green: #4ade80;
+        --cyan: #22d3ee;
+        --amber: #fbbf24;
+        --mono: ui-monospace, 'SF Mono', SFMono-Regular, Menlo, Consolas, monospace;
+      }
+      * { box-sizing: border-box; margin: 0; padding: 0; }
+      html { scroll-behavior: smooth; }
+      body {
+        background: var(--bg);
+        color: var(--text);
+        font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif;
+        line-height: 1.6;
+        -webkit-font-smoothing: antialiased;
+      }
+      .wrap { max-width: 960px; margin: 0 auto; padding: 0 24px; }
+
+      /* hero */
+      header.hero { padding: 96px 0 64px; }
+      .wordmark {
+        font-family: var(--mono);
+        font-size: clamp(72px, 16vw, 160px);
+        font-weight: 700;
+        letter-spacing: -0.04em;
+        line-height: 1;
+        color: var(--green);
+      }
+      .tagline {
+        margin-top: 16px;
+        font-size: clamp(18px, 3vw, 24px);
+        color: var(--text);
+        max-width: 640px;
+      }
+      .tagline em { color: var(--cyan); font-style: normal; }
+      .subline { margin-top: 8px; color: var(--muted); }
+
+      .terminal {
+        margin-top: 48px;
+        background: var(--panel);
+        border: 1px solid var(--panel-edge);
+        border-radius: 10px;
+        overflow: hidden;
+        box-shadow: 0 24px 60px rgba(0, 0, 0, 0.5);
+      }
+      .terminal-bar {
+        display: flex;
+        gap: 8px;
+        padding: 12px 16px;
+        border-bottom: 1px solid var(--panel-edge);
+      }
+      .dot { width: 12px; height: 12px; border-radius: 50%; }
+      .dot:nth-child(1) { background: #ff5f57; }
+      .dot:nth-child(2) { background: #febc2e; }
+      .dot:nth-child(3) { background: #28c840; }
+      .terminal-body {
+        padding: 20px;
+        font-family: var(--mono);
+        font-size: 15px;
+        line-height: 1.9;
+        overflow-x: auto;
+      }
+      .prompt { color: var(--green); }
+      .cmd { color: var(--text); }
+      .out { color: var(--cyan); }
+      .dim { color: var(--muted); }
+
+      /* stats strip */
+      .stats {
+        display: grid;
+        grid-template-columns: repeat(auto-fit, minmax(140px, 1fr));
+        gap: 1px;
+        background: var(--panel-edge);
+        border: 1px solid var(--panel-edge);
+        border-radius: 10px;
+        overflow: hidden;
+        margin: 64px 0 0;
+      }
+      .stat { background: var(--panel); padding: 24px 20px; }
+      .stat .num {
+        font-family: var(--mono);
+        font-size: 32px;
+        font-weight: 700;
+        color: var(--green);
+        font-variant-numeric: tabular-nums;
+      }
+      .stat .lbl { color: var(--muted); font-size: 13px; margin-top: 4px; }
+
+      section { padding: 80px 0 0; }
+      h2 {
+        font-size: 32px;
+        letter-spacing: -0.02em;
+        margin-bottom: 8px;
+      }
+      h2 .hash { color: var(--green); font-family: var(--mono); margin-right: 8px; }
+      .lede { color: var(--muted); max-width: 640px; margin-bottom: 32px; }
+
+      /* benchmark */
+      .bench-grid {
+        display: grid;
+        grid-template-columns: repeat(auto-fit, minmax(380px, 1fr));
+        gap: 24px;
+      }
+      .bench-card {
+        background: var(--panel);
+        border: 1px solid var(--panel-edge);
+        border-radius: 10px;
+        padding: 24px;
+      }
+      .bench-card h3 {
+        font-family: var(--mono);
+        font-size: 14px;
+        color: var(--cyan);
+        margin-bottom: 20px;
+        text-transform: uppercase;
+        letter-spacing: 0.08em;
+      }
+      .bar-row { display: grid; grid-template-columns: 150px 1fr 72px; align-items: center; gap: 10px; margin-bottom: 10px; }
+      .bar-row .name {
+        font-family: var(--mono);
+        font-size: 12px;
+        color: var(--muted);
+        white-space: nowrap;
+        overflow: hidden;
+        text-overflow: ellipsis;
+      }
+      .bar-track { height: 18px; background: rgba(255, 255, 255, 0.04); border-radius: 4px; overflow: hidden; }
+      .bar-fill { height: 100%; border-radius: 4px; background: var(--muted); }
+      .bar-fill.flp { background: var(--green); }
+      .bar-fill.musl { background: var(--cyan); }
+      .bar-row .val {
+        font-family: var(--mono);
+        font-size: 12px;
+        text-align: right;
+        font-variant-numeric: tabular-nums;
+      }
+      .footnote { margin-top: 20px; font-size: 13px; color: var(--muted); }
+      .footnote code { color: var(--amber); }
+
+      /* chapters */
+      .chapters { display: grid; grid-template-columns: repeat(auto-fit, minmax(260px, 1fr)); gap: 24px; }
+      .chapter {
+        background: var(--panel);
+        border: 1px solid var(--panel-edge);
+        border-radius: 10px;
+        padding: 28px;
+        display: flex;
+        flex-direction: column;
+      }
+      .chapter .num { font-family: var(--mono); color: var(--green); font-size: 13px; }
+      .chapter h3 { margin: 8px 0 12px; font-size: 20px; }
+      .chapter p { color: var(--muted); font-size: 14.5px; flex: 1; }
+      .chapter a {
+        margin-top: 16px;
+        color: var(--cyan);
+        font-family: var(--mono);
+        font-size: 13px;
+        text-decoration: none;
+      }
+      .chapter a:hover { text-decoration: underline; }
+
+      /* install */
+      .install-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(260px, 1fr)); gap: 24px; }
+      .install-card {
+        background: var(--panel);
+        border: 1px solid var(--panel-edge);
+        border-radius: 10px;
+        padding: 24px;
+      }
+      .install-card h3 { font-size: 15px; margin-bottom: 12px; }
+      .install-card pre {
+        font-family: var(--mono);
+        font-size: 13px;
+        background: var(--bg);
+        border: 1px solid var(--panel-edge);
+        border-radius: 6px;
+        padding: 12px 14px;
+        overflow-x: auto;
+        color: var(--green);
+      }
+
+      footer {
+        margin-top: 96px;
+        padding: 40px 0;
+        border-top: 1px solid var(--panel-edge);
+        color: var(--muted);
+        font-size: 13px;
+        display: flex;
+        justify-content: space-between;
+        flex-wrap: wrap;
+        gap: 12px;
+      }
+      footer a { color: var(--cyan); text-decoration: none; }
+      footer a:hover { text-decoration: underline; }
+    </style>
+  </head>
+  <body>
+    <div class="wrap">
+      <header class="hero">
+        <div class="wordmark">flp</div>
+        <p class="tagline">
+          Prints the canonical absolute path of a file or directory.
+          <em>That is all it does.</em> It does it exceptionally well.
+        </p>
+        <p class="subline">Zero dependencies. One job. Benchmarked with unreasonable rigor.</p>
+
+        <div class="terminal">
+          <div class="terminal-bar"><span class="dot"></span><span class="dot"></span><span class="dot"></span></div>
+          <div class="terminal-body">
+            <div><span class="prompt">$</span> <span class="cmd">flp</span></div>
+            <div class="out">/Users/you/projects/flp</div>
+            <div><span class="prompt">$</span> <span class="cmd">flp src/../README.md</span></div>
+            <div class="out">/Users/you/projects/flp/README.md</div>
+            <div><span class="prompt">$</span> <span class="cmd">flp --version</span></div>
+            <div class="out">flp 0.2.0</div>
+            <div class="dim"># yes, that's everything. you're welcome.</div>
+          </div>
+        </div>
+
+        <div class="stats">
+          <div class="stat"><div class="num">0</div><div class="lbl">runtime dependencies</div></div>
+          <div class="stat"><div class="num">303<span style="font-size:16px">KiB</span></div><div class="lbl">stripped binary, LTO'd</div></div>
+          <div class="stat"><div class="num">{speedup ?? '7'}x</div><div class="lbl">faster than realpath¹</div></div>
+          <div class="stat"><div class="num">1</div><div class="lbl">thing it does</div></div>
+        </div>
+      </header>
+
+      <section id="benchmarks">
+        <h2><span class="hash">#</span>Benchmarks</h2>
+        <p class="lede">
+          Measured with hyperfine on every release, on two Linux architectures,
+          committed back to the repository by CI. Wall clock time per invocation —
+          for a tool whose entire runtime is a few microseconds, this chart is
+          almost entirely a picture of how a process starts.
+        </p>
+        <div class="bench-grid">
+          {platforms.map((p) => {
+            const slowest = Math.max(...p.rows.map((r) => r.meanUs));
+            return (
+              <div class="bench-card">
+                <h3>{p.label}</h3>
+                {p.rows.map((r) => (
+                  <div class="bar-row">
+                    <span class="name" title={r.name}>{r.name}</span>
+                    <span class="bar-track">
+                      <span
+                        class={`bar-fill ${r.name.includes('musl') ? 'musl' : r.name.startsWith('flp') ? 'flp' : ''}`}
+                        style={`width:${Math.max(3, (r.meanUs / slowest) * 100)}%`}
+                      ></span>
+                    </span>
+                    <span class="val">{r.meanUs.toFixed(0)}µs</span>
+                  </div>
+                ))}
+              </div>
+            );
+          })}
+        </div>
+        <p class="footnote">
+          ¹ <code>flp musl</code> vs <code>realpath</code> on the same machine in the same run.
+          Linux numbers are lower than macOS because there is no dyld. CI runners are shared
+          machines: absolute values drift, ratios within a run do not. Yes, we documented
+          that too — it's in <a href="https://github.com/Q0tzly/flp/blob/main/bench/INVESTIGATIONS.md" style="color:var(--cyan)">the investigation notes</a>.
+        </p>
+      </section>
+
+      <section id="story">
+        <h2><span class="hash">#</span>The investigation</h2>
+        <p class="lede">
+          What happens when you benchmark a trivial tool with total sincerity.
+          A three-part series, unfortunately nonfiction.
+        </p>
+        <div class="chapters">
+          {chapters.map((c) => (
+            <div class="chapter">
+              <span class="num">{c.num}</span>
+              <h3>{c.title}</h3>
+              <p>{c.body}</p>
+              <a href={c.link}>read the evidence →</a>
+            </div>
+          ))}
+        </div>
+      </section>
+
+      <section id="install">
+        <h2><span class="hash">#</span>Install</h2>
+        <p class="lede">Three ways to acquire a binary that prints a path.</p>
+        <div class="install-grid">
+          <div class="install-card">
+            <h3>mise</h3>
+            <pre>mise use -g github:Q0tzly/flp</pre>
+          </div>
+          <div class="install-card">
+            <h3>cargo</h3>
+            <pre>cargo install flp</pre>
+          </div>
+          <div class="install-card">
+            <h3>source</h3>
+            <pre>git clone https://github.com/Q0tzly/flp{'\n'}cd flp && cargo install --path .</pre>
+          </div>
+        </div>
+      </section>
+
+      <footer>
+        <span>flp — a tool that does one thing, documented like it does a thousand.</span>
+        <span><a href="https://github.com/Q0tzly/flp">github</a> · <a href="https://crates.io/crates/flp">crates.io</a> · <a href="https://github.com/Q0tzly/flp/releases">releases</a></span>
+      </footer>
+    </div>
+  </body>
+</html>

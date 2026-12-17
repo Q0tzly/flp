@@ -64,5 +64,5 @@ jobs:
             echo "no changes"
             exit 0
           fi
-          git commit -m "bench: Add ${GITHUB_REF_NAME} linux results [skip ci]"
+          git commit -m "bench: Add ${GITHUB_REF_NAME} linux results"
           git push origin main
