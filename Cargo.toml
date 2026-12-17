@@ -5,6 +5,7 @@ edition = "2021"
 
 description = "Get fullpath of file or working directory"
 repository = "https://github.com/Q0tzly/flp"
+homepage = "https://flp.q0tzly.dev"
 license = "Apache-2.0"
 
 keywords = ["cli", "path", "fullpath"]
