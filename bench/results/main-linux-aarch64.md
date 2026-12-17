@@ -1,10 +1,10 @@
 | Command | Mean Wall Time [µs] | Change | Factor |
 |:---|---:|---:|:---|
-| `flp (cwd)` | 335.3 ± 22.7 |  |  |
-| `flp (file)` | 335.1 ± 21.5 | -0.1% |  |
-| `flp musl (cwd)` | 159.0 ± 15.5 | -52.6% | (2.1x faster) |
-| `flp musl (file)` | 161.1 ± 14.0 | -52.0% | (2.1x faster) |
-| `realpath (cwd)` | 364.2 ± 24.6 | +8.6% |  |
-| `realpath (file)` | 367.1 ± 38.7 | +9.5% |  |
-| `pwd -P` | 363.3 ± 25.0 | +8.3% |  |
-| `readlink -f (file)` | 365.0 ± 23.6 | +8.9% |  |
+| `flp (cwd)` | 691.9 ± 50.3 |  |  |
+| `flp (file)` | 680.8 ± 32.1 | -1.6% |  |
+| `flp musl (cwd)` | 359.5 ± 29.5 | -48.0% | (1.9x faster) |
+| `flp musl (file)` | 361.6 ± 26.7 | -47.7% | (1.9x faster) |
+| `realpath (cwd)` | 717.9 ± 37.8 | +3.8% |  |
+| `realpath (file)` | 723.6 ± 35.6 | +4.6% |  |
+| `pwd -P` | 708.5 ± 34.5 | +2.4% |  |
+| `readlink -f (file)` | 711.6 ± 32.2 | +2.8% |  |
