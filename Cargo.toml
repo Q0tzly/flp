@@ -17,3 +17,9 @@ tempfile = "3.27.0"
 
 [lints.clippy]
 nursery = "warn"
+
+[profile.release]
+strip = true
+lto = "fat"
+codegen-units = 1
+panic = "abort"

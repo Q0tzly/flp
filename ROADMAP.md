@@ -24,8 +24,9 @@ benchmarks, aggressive optimization, and an overbuilt project site.
 Measure first. Process startup dominates; canonicalization itself is a
 few syscalls.
 
-- [ ] release profile tuning: `strip`, `lto`, `codegen-units = 1`,
-      `panic = "abort"`
+- [x] release profile tuning: `strip`, `lto`, `codegen-units = 1`,
+      `panic = "abort"` — -34% binary size, ~0.2–0.5 ms faster,
+      see `bench/RESULTS.md`
 - [ ] binary size tracking in CI
 - [ ] measure startup of the static musl builds already shipped
 - [ ] experiment: hand-rolled path canonicalization — educational, with
