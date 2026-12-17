@@ -15,8 +15,8 @@ benchmarks, aggressive optimization, and an overbuilt project site.
 
 - [x] hyperfine benchmark script comparing `flp` against `realpath`,
       `pwd -P` and `readlink -f` (`bench/bench.sh`)
-- [ ] measurements on macOS and Linux, warm and cold cache
-      (macOS warm done; Linux and cold cache pending)
+- [x] measurements on macOS and Linux (warm; cold cache pending) —
+      automated in the bench workflow, results in `bench/results/`
 - [x] baseline numbers recorded in the repo (`bench/BASELINE.md`)
 
 ## Phase 2: Optimization
