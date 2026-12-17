@@ -28,11 +28,15 @@ few syscalls.
       `panic = "abort"` — -34% binary size, ~0.2–0.5 ms faster,
       see `bench/RESULTS.md`
 - [ ] binary size tracking in CI
-- [ ] measure startup of the static musl builds already shipped
-- [ ] experiment: hand-rolled path canonicalization — educational, with
-      expected gains near zero; reaching that conclusion rigorously is
-      part of the exercise
-- [ ] extreme tier, if we go there: `no_main`, direct syscalls
+- [x] measure startup of the static musl builds already shipped —
+      2.1x faster than glibc dynamic, see `bench/INVESTIGATIONS.md`
+- [x] experiment: hand-rolled path canonicalization — done one better:
+      the kernel canonicalizes for us via `/proc/self/fd`
+- [x] extreme tier, if we go there: `no_main`, direct syscalls — went
+      there. `raw/` is a libc-less 8.8 KiB implementation of the full
+      CLI, ~60-80us faster than musl, shipped as the linux release
+      binary since v0.3.0. macOS version of the experiment gained
+      exactly zero milliseconds; both outcomes documented
 
 ## Phase 3: Website
 

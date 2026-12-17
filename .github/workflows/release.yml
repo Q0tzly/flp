@@ -31,8 +31,8 @@ jobs:
       fail-fast: false
       matrix:
         include:
-          - { os: ubuntu-latest, target: x86_64-unknown-linux-musl }
-          - { os: ubuntu-24.04-arm, target: aarch64-unknown-linux-musl }
+          - { os: ubuntu-latest, target: x86_64-unknown-linux-musl, rawjson: x86_64-linux-musl-raw.json }
+          - { os: ubuntu-24.04-arm, target: aarch64-unknown-linux-musl, rawjson: aarch64-linux-musl-raw.json }
           - { os: macos-latest, target: x86_64-apple-darwin }
           - { os: macos-latest, target: aarch64-apple-darwin }
           - { os: windows-latest, target: x86_64-pc-windows-msvc }
@@ -44,7 +44,22 @@ jobs:
       - name: Install musl tools
         if: contains(matrix.target, 'musl')
         run: sudo apt-get update && sudo apt-get install -y musl-tools
-      - run: cargo build --release --locked --target ${{ matrix.target }}
+      - name: Build portable binary
+        if: ${{ !matrix.rawjson }}
+        run: cargo build --release --locked --target ${{ matrix.target }}
+      - name: Build libc-less binary
+        if: matrix.rawjson
+        run: |
+          rustup toolchain install nightly-2026-08-21 --component rust-src
+          cd raw
+          cargo +nightly-2026-08-21 build -Zbuild-std=core -Zbuild-std-features=compiler-builtins-mem -Zjson-target-spec --release --target "${{ matrix.rawjson }}"
+      - name: Smoke test libc-less binary
+        if: matrix.rawjson
+        run: |
+          raw="target/$(basename "${{ matrix.rawjson }}" .json)/release/flp-raw"
+          [ "$($raw)" = "$(pwd -P)" ] || { echo "SMOKE FAIL"; exit 1; }
+          [ "$($raw Cargo.toml)" = "$(pwd -P)/Cargo.toml" ] || { echo "SMOKE FAIL"; exit 1; }
+          echo "smoke ok"
       - name: Package
         shell: bash
         run: |
@@ -55,8 +70,12 @@ jobs:
             cp "target/${{ matrix.target }}/release/flp.exe" "$name/"
             7z a "$name.zip" "$name"
             echo "ASSET=$name.zip" >> "$GITHUB_ENV"
+          elif [ -n "${{ matrix.rawjson }}" ]; then
+            cp "target/$(basename "${{ matrix.rawjson }}" .json)/release/flp-raw" "$name/flp"
+            tar czf "$name.tar.gz" "$name"
+            echo "ASSET=$name.tar.gz" >> "$GITHUB_ENV"
           else
-            cp "target/${{ matrix.target }}/release/flp" "$name/"
+            cp "target/${{ matrix.target }}/release/flp" "$name/flp"
             tar czf "$name.tar.gz" "$name"
             echo "ASSET=$name.tar.gz" >> "$GITHUB_ENV"
           fi
