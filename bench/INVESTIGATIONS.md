@@ -134,3 +134,34 @@ size as bench session noise.
   engineering. The remaining platform with actual headroom is linux,
   where a musl static binary still spends time in libc and runtime
   setup that raw syscalls would skip entirely.
+
+## 2026-12-17: the linux floor probe — how much is left to win?
+
+Before writing a libc-less implementation, measure what it could ever
+gain. CI runners, hyperfine `--shell none`, 2000 runs each:
+
+| binary | x86_64 | aarch64 | construction |
+|:---|---:|---:|:---|
+| nop-asm | 239µs | 252µs | raw assembly, one syscall, 848 bytes — no libc, no crt, nothing |
+| **flp musl** | **324µs** | **347µs** | current champion |
+| nop-c-static | 396µs | 396µs | glibc static, does nothing at all |
+| true (dynamic) | 579µs | 529µs | glibc dynamic baseline |
+
+Findings:
+
+- The absolute floor — an 848-byte binary that makes a single syscall
+  and dies — is ~240-250µs on these runners. That is fork+exec+page-in
+  plus measurement overhead, and nobody goes below it.
+- **flp musl sits 85-95µs above the floor.** That gap is the entire
+  remaining optimization budget on linux: musl crt startup plus the
+  Rust runtime init. Best case for a raw-syscall rewrite: ~25% faster
+  than today.
+- glibc static nop is *slower* than flp musl despite doing literally
+  nothing — glibc's static init costs more than musl's init plus
+  everything flp does. musl was the right call.
+- Amusing footnote: even on linux the measurement floor is ~250µs,
+  which is roughly a tenth of the macOS floor for the same operation.
+
+Verdict: unlike macOS, linux has real headroom. 85µs is small but it is
+a quarter of the total runtime, and "we deleted libc itself" is exactly
+the genre of this project. The rewrite is justified.
