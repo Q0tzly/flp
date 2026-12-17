@@ -1,7 +1,7 @@
 use std::env;
 use std::ffi::{OsStr, OsString};
 use std::fmt;
-use std::io;
+use std::io::{self, IsTerminal};
 use std::path::Path;
 use std::process;
 
@@ -19,37 +19,40 @@ enum AppError {
 
 impl fmt::Display for AppError {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
-        let name = env!("CARGO_PKG_NAME");
         match self {
-            Self::TooManyArgs => write!(
-                f,
-                "\x1b[31m\x1b[1mError: \x1b[0mToo many arguments provided.\n\n\
-                 \x1b[1m\x1b[32mUsage:\x1b[0m\n  \x1b[36m{} -h, --help     \x1b[0mput help",
-                name
-            ),
-            Self::NotFound { path, source } => write!(
-                f,
-                "\x1b[31m\x1b[1mError: \x1b[0m{}: {}\n\n\
-                 \x1b[1m\x1b[32mUsage:\x1b[0m\n  \x1b[36m{} -h, --help     \x1b[0mput help",
-                path.to_string_lossy(),
-                source,
-                name
-            ),
+            Self::TooManyArgs => write!(f, "too many arguments provided"),
+            Self::NotFound { path, source } => {
+                write!(f, "{}: {source}", path.to_string_lossy())
+            }
         }
     }
 }
 
-fn help_text() -> String {
+fn usage_text(color: bool) -> String {
     let name = env!("CARGO_PKG_NAME");
+    let (u, c, r) = if color {
+        ("\x1b[1m\x1b[32m", "\x1b[36m", "\x1b[0m")
+    } else {
+        ("", "", "")
+    };
     format!(
-        "Get Full Path Command\n\n\
-         \x1b[1m\x1b[32mUsage:\x1b[0m\n\
-          \x1b[36m{} -h, --help     \x1b[0mput help\n\
-          \x1b[36m{} -v, --version  \x1b[0mput version\n\
-          \x1b[36m{}                \x1b[0mput working dir\n\
-          \x1b[36m{} <PATH>         \x1b[0mput full path of file or dir",
-        name, name, name, name,
+        "{u}Usage:{r}\n\
+         \x20\x20{c}{name} -h, --help     {r}Show help\n\
+         \x20\x20{c}{name} -v, --version  {r}Show version\n\
+         \x20\x20{c}{name}                {r}Show working directory\n\
+         \x20\x20{c}{name} <PATH>         {r}Show full path of file or directory"
     )
+}
+
+fn help_text(color: bool) -> String {
+    format!(
+        "Get the full path of a file or the current working directory.\n\n{}",
+        usage_text(color)
+    )
+}
+
+fn use_color(is_terminal: bool) -> bool {
+    is_terminal && env::var_os("NO_COLOR").is_none_or(|v| v.is_empty())
 }
 
 fn resolve_path(input: &OsStr) -> Result<String, AppError> {
@@ -80,13 +83,22 @@ fn run(args: &[OsString]) -> Result<Command, AppError> {
 fn main() {
     let args: Vec<OsString> = env::args_os().collect();
     match run(&args) {
-        Ok(Command::Output(s)) => println!("{}", s),
-        Ok(Command::Help) => println!("{}", help_text()),
+        Ok(Command::Output(path)) => println!("{path}"),
+        Ok(Command::Help) => println!("{}", help_text(use_color(io::stdout().is_terminal()))),
         Ok(Command::Version) => {
             println!("{} {}", env!("CARGO_PKG_NAME"), env!("CARGO_PKG_VERSION"));
         }
         Err(e) => {
-            eprintln!("{}", e);
+            let color = use_color(io::stderr().is_terminal());
+            let prefix = if color {
+                "\x1b[31m\x1b[1mError:\x1b[0m"
+            } else {
+                "Error:"
+            };
+            eprintln!("{prefix} {e}");
+            if matches!(e, AppError::TooManyArgs) {
+                eprintln!("\n{}", usage_text(color));
+            }
             process::exit(1);
         }
     }
@@ -148,8 +160,8 @@ mod tests {
     fn display_error_too_many_args() {
         let err = AppError::TooManyArgs;
         let msg = err.to_string();
-        assert!(msg.contains("Too many arguments"));
-        assert!(msg.contains("Usage:"));
+        assert!(msg.contains("too many arguments"));
+        assert!(!msg.contains("\x1b["));
     }
 
     #[test]
@@ -161,6 +173,6 @@ mod tests {
         let msg = err.to_string();
         assert!(msg.contains("foo"));
         assert!(msg.contains("test"));
-        assert!(msg.contains("Usage:"));
+        assert!(!msg.contains("\x1b["));
     }
 }
