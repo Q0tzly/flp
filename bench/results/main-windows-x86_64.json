@@ -1,0 +1,1 @@
+{"rows": [{"name": "flp (cwd)", "meanUs": 6515.0940104166675, "memMiB": 0.0}, {"name": "flp (file)", "meanUs": 6277.498744769875, "memMiB": 0.0}, {"name": "powershell Resolve-Path", "meanUs": 293284.09, "memMiB": 0.0}]}
