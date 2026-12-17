@@ -58,3 +58,38 @@ and relocating the library pile, plus uutils runtime init (strace shows
   Ubuntu version (`ubuntu-latest` vs `ubuntu-24.04-arm`). Absolute
   numbers are only comparable within a single run on a single machine;
   cross-run comparisons need the machine-speed normalization caveat.
+
+## 2026-12-17: the macOS floor, or why realpath cannot be beaten there
+
+Following the linux reversal, the natural question: can macOS be made
+as fast? Local probes on the M1 Pro, hyperfine `--shell none`:
+
+| command | wall time | size |
+|:---|---:|---:|
+| realpath (system binary) | 2.6ms | 166 KiB universal |
+| nop (C, empty main) | 2.8ms | 17 KiB |
+| nop (Rust, empty main) | 3.0ms | 467 KiB |
+| flp | 3.3ms | 303 KiB |
+
+The macOS runner in CI tells the same story: every binary, doing
+anything or nothing, lands between 2.7 and 3.9ms.
+
+### Finding: on macOS the measurement is mostly process creation
+
+A C binary that does literally nothing costs about the same as
+realpath. Linux executes the same class of binary in ~300µs — process
+creation on macOS is roughly an order of magnitude more expensive, and
+that cost is the floor realpath already sits on. The remaining gap of
+flp is small and decomposes roughly as: Rust runtime init (~0.2-0.4ms,
+visible as nop-Rust minus nop-C) plus actual work and image size.
+
+Consequences for optimization, honestly assessed:
+
+- There is no static linking on macOS — libSystem is always dynamic —
+  so the linux trick is unavailable by construction.
+- Best case, perfect optimization approaches but never crosses the
+  ~2.6ms floor. The maximum plausible win is a few hundred microseconds
+  of Rust runtime initialization.
+- This is exactly what makes it a good experiment: the outcome is
+  bounded, so the interesting part is how close to the floor we can
+  get, not whether we win.
