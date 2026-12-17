@@ -93,3 +93,44 @@ Consequences for optimization, honestly assessed:
 - This is exactly what makes it a good experiment: the outcome is
   bounded, so the interesting part is how close to the floor we can
   get, not whether we win.
+
+## 2026-12-17: deleting the Rust runtime gains exactly zero on macOS
+
+Controlled experiment, same session, hyperfine `--shell none`, 2500
+runs each on the M1 Pro:
+
+| binary | mean | min | construction |
+|:---|---:|---:|:---|
+| realpath (system) | 1.4ms | 1.1ms | universal, arm64e, dyld cache resident |
+| cprobe (C clone) | 1.6ms | 1.3ms | clang, 34 KiB, does realpath(3)+write(2) |
+| **flp** | 2.0ms | 1.6ms | std runtime, 303 KiB |
+| **fastprobe** | 2.0ms | 1.6ms | **no_main, no runtime, extern realpath+write, 50 KiB** |
+
+fastprobe removes everything: no lang_start, no runtime init, no std
+work, one sixth the binary size. It is exactly as fast as the unmodified
+flp. Zero milliseconds gained. Meanwhile a C program doing literally
+the identical syscalls is 20% faster, and both lose to the system
+binary.
+
+Verification of obvious suspects, all negative: same linked library
+(libSystem only) for all three, same load command count, no initializers
+in either binary, same arm64 slice type. The remaining gap between the
+rust pair and the C clone does not yield to any cheap explanation; it is
+somewhere in Mach-O layout details whose effect (~0.3ms) is the same
+size as bench session noise.
+
+### verdict for macOS
+
+- Rust runtime initialization is *not* the bottleneck. It never was.
+  The earlier nop-Rust-vs-nop-C delta (~0.3ms) disappears once a
+  program does real work; apparently the init cost overlaps with
+  page-in of the working set.
+- The optimization budget on macOS is bounded by the third-party
+  launch floor (~1.3-1.6ms min), which even a minimal C program does
+  not break through. Squeezing further means fighting dyld over
+  Mach-O trivia for fractions of the noise floor.
+- macOS is declared done: flp is within 0.4ms mean of a hand-written
+  C twin, and that gap is not addressable by anything resembling
+  engineering. The remaining platform with actual headroom is linux,
+  where a musl static binary still spends time in libc and runtime
+  setup that raw syscalls would skip entirely.
