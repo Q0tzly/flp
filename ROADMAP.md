@@ -13,10 +13,11 @@ benchmarks, aggressive optimization, and an overbuilt project site.
 
 ## Phase 1: Benchmark infrastructure
 
-- [ ] hyperfine benchmark script comparing `flp` against `realpath`,
-      `pwd -P` and `readlink -f`
+- [x] hyperfine benchmark script comparing `flp` against `realpath`,
+      `pwd -P` and `readlink -f` (`bench/bench.sh`)
 - [ ] measurements on macOS and Linux, warm and cold cache
-- [ ] baseline numbers recorded in the repo
+      (macOS warm done; Linux and cold cache pending)
+- [x] baseline numbers recorded in the repo (`bench/BASELINE.md`)
 
 ## Phase 2: Optimization
 
