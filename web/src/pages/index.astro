@@ -27,15 +27,11 @@ const semver = prefixes
 const wanted = semver ?? 'main';
 
 const platforms: Platform[] = Object.entries(modules)
-  .filter(([path]) => path.endsWith('.json') && benchPrefix(path) === wanted)
+  .filter(([path]) => path.endsWith('.json') && !path.endsWith('-sizes.json') && benchPrefix(path) === wanted)
   .map(([path, mod]: [string, any]) => {
     const data = mod.default;
     const file = path.split('/').pop()!.replace('.json', '');
-    const rows: Row[] = data.results.map((r: any) => ({
-      name: r.name ?? r.command,
-      meanUs: r.summary.time_wall_clock.mean * 1e6,
-      memMiB: r.summary.memory_peak_resident.mean / 1048576,
-    }));
+    const rows: Row[] = data.rows;
     rows.sort((a, b) => a.meanUs - b.meanUs);
     const label = file
       .replace(/^[^-]+-/, '')
@@ -91,6 +87,12 @@ const chapters = [
     title: 'The deletion',
     body: 'So we deleted the rest. No std, no libc, no crt: arguments read straight off the initial stack, the kernel canonicalizing paths through /proc/self/fd, output written with raw syscalls. 8.8 kilobytes. On macOS the same experiment gained exactly zero milliseconds — the write-up explains why, and it is the best part.',
     link: 'https://github.com/Q0tzly/flp/tree/main/raw',
+  },
+  {
+    num: '05',
+    title: 'The molasses',
+    body: 'Windows was measured last, for completeness. A cmd that does nothing costs 7.1ms there; flp, doing real work, costs 5.8ms. The spawn floor is twenty times the linux one, optimization is structurally pointless, and flp is somehow 42x faster than PowerShell at the same job. Also the \\\\?\\ prefix wart got fixed along the way.',
+    link: 'https://github.com/Q0tzly/flp/blob/main/bench/INVESTIGATIONS.md',
   },
 ];
 ---
@@ -376,7 +378,7 @@ const chapters = [
         <h2><span class="hash">#</span>The investigation</h2>
         <p class="lede">
           What happens when you benchmark a trivial tool with total sincerity.
-          A four-part series, unfortunately nonfiction.
+          A five-part series, unfortunately nonfiction.
         </p>
         <div class="chapters">
           {chapters.map((c) => (
