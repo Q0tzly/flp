@@ -87,7 +87,14 @@ if [ -z "$windows" ]; then
         add "readlink -f (file)" "$readlink_bin -f Cargo.toml"
     fi
 else
-    # On windows the interesting reference is the shell people actually use.
+    # Windows has no realpath of its own; measure what users actually
+    # reach for. The cmd for-expansion is syntactic only (no symlink
+    # resolution), msys realpath prints non-windows pseudo-paths, and
+    # powershell is the native but slow official answer.
+    add "cmd for-expansion (cwd)" 'cmd.exe /c "for %I in (.) do @echo %~fI"'
+    if [ -x "/c/Program Files/Git/usr/bin/realpath.exe" ]; then
+        add "realpath msys (cwd)" '"C:/Program Files/Git/usr/bin/realpath.exe" .'
+    fi
     add "powershell Resolve-Path" 'powershell.exe -NoProfile -Command "Resolve-Path ."'
 fi
 

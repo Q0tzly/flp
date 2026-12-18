@@ -233,6 +233,42 @@ whenever a roundtrip re-canonicalize of the stripped form proves it
 lossless — the dunce approach, reimplemented dependency-free because
 this project does not take dependencies for thirty-line problems.
 Verified on the windows runner: output is now plain `D:\a\flp\flp`.
+
+## 2026-12-18: but surely windows has a realpath?
+
+A fair question was raised: comparing against PowerShell is cheap —
+does windows really not have a canonical path command? We measured
+everything that exists, including the third-party options people
+actually install:
+
+| command | wall time | the catch |
+|:---|---:|:---|
+| **flp** | **4.5-6.5ms** | full canonicalization, native output |
+| cmd for-expansion (`%~fI`) | 8.1ms | syntactic only — symlinks not resolved |
+| realpath (Git for Windows, msys) | 9.4ms | prints `/d/a/...` pseudo-paths, not windows paths |
+| realpath (Microsoft.Coreutils) | 12.3ms | correct output, but newest and slowest here |
+| powershell Resolve-Path | ~300ms | the shell startup is the answer |
+
+Findings:
+
+- There is no native realpath. cmd's `%~fI` expansion is the closest
+  built-in, and it does not resolve symlinks — flp does strictly more
+  work and is still ~25% faster, because a 137KB binary that does one
+  thing beats cmd.exe at its own spawning game.
+- Git for Windows ships an msys2 realpath on nearly every windows dev
+  machine. It loses on speed, and worse: its output is a posix
+  pseudo-path, so it does not even answer the question in windows
+  terms.
+- The plot twist: since May 2026 there IS an official answer —
+  `winget install Microsoft.Coreutils`, a microsoft-maintained build
+  of **uutils coreutils**. The same Rust rewrite whose dynamic linking
+  made ubuntu's realpath slow now ships as microsoft's official unix
+  tools for windows. It produces correct output and still loses to flp
+  by 2.5x — because on windows the multi-call binary and its runtime
+  initialization cost more than flp's entire existence.
+- The uutils story comes full circle: on linux flp beat it by
+  exploiting the linker; on windows flp beats the very same codebase
+  again, this time simply by being small.
 - For scale: the same spawn costs ~250µs on the linux runners and
   ~1.3-1.6ms on macOS. Windows is 20x linux. Optimizing flp itself on
   windows is pointless in exactly the way macOS was pointless, only
