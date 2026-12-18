@@ -277,3 +277,45 @@ Findings:
 (The msys realpath comparison did not survive contact with hyperfine's
 `--shell none` argument parsing; the numbers above are the useful ones
 anyway.)
+
+## 2026-12-18: the throne is not reachable — final macOS chapter
+
+One year later, a fair question: linux got fast, windows got fast —
+can macOS really not be won? New measurements, 1000 runs, same
+session:
+
+| program | wall time |
+|:---|---:|
+| realpath (/bin, apple platform binary) | 1.4ms |
+| nop-c (a binary that does nothing) | 1.7ms |
+| cprobe (C clone of the work) | 1.8ms |
+| fastprobe (rust, zero runtime) | 2.2ms |
+| flp | 2.3ms |
+
+Two discoveries close the question for good.
+
+**Apple's realpath is faster than an empty program.** A binary doing
+real work (canonicalizing a path) beats a user-compiled binary doing
+literally nothing by 0.3ms. In userspace terms this is impossible —
+unless the platform binary does not pay the spawn cost the rest of us
+pay. Apple's system binaries are prelinked inside the dyld shared
+cache: their binding is already done before they start. Third-party
+software cannot enter the cache at any price.
+
+**The privilege is enforced by the kernel.** Copying `/bin/realpath`
+to /tmp and executing it does not slow it down — it gets it killed.
+SIGKILL, on the first instruction: macOS launch constraints restrict
+platform binaries to the sealed system volume. The two-tier system is
+not a performance quirk; it is a security architecture. The throne is
+not merely far away, it is guarded.
+
+There remains a real, repeatable ~0.4ms between the C clone and the
+rust binary even with the runtime fully deleted (14 segments vs 9,
+16KB more data — more mapping work at exec). Closing it would make flp
+exactly as fast as a C program that does the same thing — and still
+slower than realpath, forever, by decree. We decline to hunt it: the
+prize is second place in a race whose first place is not for sale.
+
+The honest speedup on macOS is to not spawn a process at all: zsh can
+canonicalize in-shell with `${path:A}`, fish with `path resolve`.
+When the floor is the law, the way to win is to not enter the room.
