@@ -69,6 +69,24 @@ jobs:
             -n "flp (file)" "$PWD/target/release/flp.exe Cargo.toml" \
             2>&1 | tail -12 || true
 
+      - name: Microsoft Coreutils realpath
+        shell: bash
+        run: |
+          # the official answer as of 2026: microsoft ships a uutils-based
+          # coreutils for windows (winget install Microsoft.Coreutils).
+          # it is a rust realpath on windows — the uutils story comes
+          # full circle.
+          winget install --id Microsoft.Coreutils --exact --silent --accept-package-agreements --accept-source-agreements 2>&1 | tail -2 || true
+          rp=$(where.exe /R "C:\Program Files" realpath.exe 2>/dev/null | tr -d '\r' | head -1)
+          echo "found: $rp"
+          if [ -n "$rp" ]; then
+            "$rp" Cargo.toml 2>&1 | head -1 || true
+            hyperfine --shell none --warmup 20 --runs 100 \
+              -n "realpath (ms coreutils)" "'$rp' Cargo.toml" \
+              -n "flp (file)" "$PWD/target/release/flp.exe Cargo.toml" \
+              2>&1 | tail -12 || true
+          fi
+
       - name: Spawn cost floor
         shell: bash
         run: |
