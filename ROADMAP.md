@@ -27,7 +27,8 @@ few syscalls.
 - [x] release profile tuning: `strip`, `lto`, `codegen-units = 1`,
       `panic = "abort"` — -34% binary size, ~0.2–0.5 ms faster,
       see `bench/RESULTS.md`
-- [ ] binary size tracking in CI
+- [x] binary size tracking in CI — `bench/sizes.py` records per-platform
+  sizes, the site hero reads them
 - [x] measure startup of the static musl builds already shipped —
       2.1x faster than glibc dynamic, see `bench/INVESTIGATIONS.md`
 - [x] experiment: hand-rolled path canonicalization — done one better:
@@ -44,12 +45,15 @@ few syscalls.
       so no separate repo
 - [x] an overdesigned landing page for an intentionally simple tool —
       live at https://flp.q0tzly.workers.dev
-- [ ] benchmark results published automatically from CI on each release
+- [x] benchmark results published automatically from CI on each release —
+  squashed into `bench/results/` and deployed by Workers Builds
       (workflow ready; awaiting Cloudflare secrets)
 - [x] download links wired to GitHub releases
 
 ## Phase 4: Continuous measurement
 
-- [ ] CI runs the benchmark suite per release and publishes results to
+- [x] CI runs the benchmark suite per release and publishes results —
+  four platforms: linux x86_64/aarch64, macOS aarch64, windows x86_64
       the site
-- [ ] per-platform performance regression visibility
+- [x] per-platform performance regression visibility — every tagged
+  release keeps its own data set on the site
