@@ -82,6 +82,10 @@ jobs:
           find "/c/Program Files" -maxdepth 3 -name 'realpath.exe' 2>/dev/null | head -2
           rp=$(find "/c/Program Files" "$LOCALAPPDATA/Microsoft" -maxdepth 4 -name 'realpath.exe' 2>/dev/null | head -1)
           [ -z "$rp" ] && rp=$(ls "$LOCALAPPDATA/Microsoft/WinGet/Links/realpath.exe" 2>/dev/null)
+          # hyperfine spawns natively: convert the msys path, keep the
+          # single quotes so the space in Program Files survives the
+          # shell-words split
+          rp=$(cygpath -m "$rp")
           echo "found: '$rp'"
           if [ -n "$rp" ]; then
             "$rp" Cargo.toml 2>&1 | head -1 || true
