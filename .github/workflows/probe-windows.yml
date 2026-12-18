@@ -42,6 +42,20 @@ jobs:
             -n "flp" "$flp" \
             2>&1 | tail -12 || true
 
+      - name: The cmd for-expansion hack
+        shell: bash
+        run: |
+          # the closest thing cmd.exe has to a canonical path printer:
+          # %~fI expands to a fully qualified path (syntactic only —
+          # no symlink resolution, unlike flp). First check it even
+          # prints the right thing, then race it.
+          cmd.exe /c "for %I in (Cargo.toml) do @echo %~fI"
+          ./target/release/flp.exe Cargo.toml
+          hyperfine --shell none --warmup 20 --runs 100 \
+            -n "cmd for-expansion" 'cmd.exe /c "for %I in (Cargo.toml) do @echo %~fI > nul"' \
+            -n "flp (file)" "$PWD/target/release/flp.exe Cargo.toml" \
+            2>&1 | tail -12 || true
+
       - name: Spawn cost floor
         shell: bash
         run: |
