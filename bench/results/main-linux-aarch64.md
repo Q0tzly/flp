@@ -1,12 +1,12 @@
 | Command | Mean Wall Time [µs] | Change | Factor |
 |:---|---:|---:|:---|
-| `flp glibc (cwd)` | 720.2 ± 34.8 |  |  |
-| `flp glibc (file)` | 723.5 ± 39.2 | +0.5% |  |
-| `flp musl (cwd)` | 362.8 ± 31.3 | -49.6% | (2.0x faster) |
-| `flp musl (file)` | 361.2 ± 26.5 | -49.8% | (2.0x faster) |
-| `flp raw (cwd)` | 291.6 ± 25.9 | -59.5% | (2.5x faster) |
-| `flp raw (file)` | 301.3 ± 28.7 | -58.2% | (2.4x faster) |
-| `realpath (cwd)` | 748.0 ± 35.1 | +3.9% |  |
-| `realpath (file)` | 758.6 ± 36.5 | +5.3% |  |
-| `pwd -P` | 751.0 ± 35.2 | +4.3% |  |
-| `readlink -f (file)` | 759.7 ± 37.9 | +5.5% |  |
+| `flp glibc (cwd)` | 684.5 ± 33.5 |  |  |
+| `flp glibc (file)` | 669.2 ± 30.8 | -2.2% |  |
+| `flp musl (cwd)` | 341.1 ± 23.4 | -50.2% | (2.0x faster) |
+| `flp musl (file)` | 348.4 ± 31.7 | -49.1% | (2.0x faster) |
+| `flp raw (cwd)` | 273.9 ± 21.8 | -60.0% | (2.5x faster) |
+| `flp raw (file)` | 282.5 ± 24.7 | -58.7% | (2.4x faster) |
+| `realpath (cwd)` | 708.5 ± 47.9 | +3.5% |  |
+| `realpath (file)` | 701.3 ± 31.9 | +2.4% |  |
+| `pwd -P` | 703.9 ± 38.5 | +2.8% |  |
+| `readlink -f (file)` | 711.6 ± 33.8 | +3.9% |  |
