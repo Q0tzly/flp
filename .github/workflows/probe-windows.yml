@@ -56,6 +56,19 @@ jobs:
             -n "flp (file)" "$PWD/target/release/flp.exe Cargo.toml" \
             2>&1 | tail -12 || true
 
+      - name: msys realpath, properly quoted this time
+        shell: bash
+        run: |
+          # the first probe split the path at the space in "Program
+          # Files" and never measured this at all. inner quoting goes
+          # through hyperfine's shell-words splitter.
+          ls "C:/Program Files/Git/usr/bin/realpath.exe" && echo exists
+          "C:/Program Files/Git/usr/bin/realpath.exe" Cargo.toml 2>&1 | head -2 || true
+          hyperfine --shell none --warmup 20 --runs 100 \
+            -n "realpath (msys)" '"C:/Program Files/Git/usr/bin/realpath.exe" Cargo.toml' \
+            -n "flp (file)" "$PWD/target/release/flp.exe Cargo.toml" \
+            2>&1 | tail -12 || true
+
       - name: Spawn cost floor
         shell: bash
         run: |
