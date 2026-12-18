@@ -77,8 +77,12 @@ jobs:
           # it is a rust realpath on windows — the uutils story comes
           # full circle.
           winget install --id Microsoft.Coreutils --exact --silent --accept-package-agreements --accept-source-agreements 2>&1 | tail -2 || true
-          rp=$(where.exe /R "C:\Program Files" realpath.exe 2>/dev/null | tr -d '\r' | head -1)
-          echo "found: $rp"
+          ls "/c/Program Files" 2>/dev/null | grep -i core || echo "not in Program Files"
+          ls "$LOCALAPPDATA/Microsoft/WinGet/Links" 2>/dev/null | head -5 || echo "no winget links"
+          find "/c/Program Files" -maxdepth 3 -name 'realpath.exe' 2>/dev/null | head -2
+          rp=$(find "/c/Program Files" "$LOCALAPPDATA/Microsoft" -maxdepth 4 -name 'realpath.exe' 2>/dev/null | head -1)
+          [ -z "$rp" ] && rp=$(ls "$LOCALAPPDATA/Microsoft/WinGet/Links/realpath.exe" 2>/dev/null)
+          echo "found: '$rp'"
           if [ -n "$rp" ]; then
             "$rp" Cargo.toml 2>&1 | head -1 || true
             hyperfine --shell none --warmup 20 --runs 100 \
